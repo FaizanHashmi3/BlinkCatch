@@ -16,6 +16,9 @@ import com.blinkcatch.app.model.VideoMetadata
 import com.blinkcatch.app.service.DownloadService
 import com.blinkcatch.app.ui.components.QuickDownloadSheet
 import com.blinkcatch.app.ui.theme.BlinkCatchTheme
+import com.blinkcatch.app.utils.LinkedInExtractor
+import com.blinkcatch.app.utils.RedditExtractor
+import com.blinkcatch.app.utils.ThreadsExtractor
 import com.blinkcatch.app.utils.UrlExtractor
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -43,6 +46,8 @@ class ShareActivity : ComponentActivity() {
                 var isLoading by remember { mutableStateOf(true) }
                 var metadata by remember { mutableStateOf<VideoMetadata?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
+                var resolvedDownloadUrl by remember { mutableStateOf(targetUrl) }
+                var resolvedDirectUrl by remember { mutableStateOf<String?>(null) }
 
                 // Check notification permission for Android 13+
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -61,27 +66,76 @@ class ShareActivity : ComponentActivity() {
                 LaunchedEffect(targetUrl) {
                     try {
                         val fetchedMeta = withContext(Dispatchers.IO) {
-                            val request = YoutubeDLRequest(targetUrl).apply {
-                                addOption("--no-playlist")
-                                addOption("--no-check-certificates")
-                                addOption("--no-warnings")
-                                addOption("--no-update")
-                                addOption("--add-header", "Accept-Language: en-US,en;q=0.9")
+                            when {
+                                UrlExtractor.isThreadsUrl(targetUrl) -> {
+                                    val threadsMedia = ThreadsExtractor.extract(targetUrl)
+                                    if (threadsMedia != null) {
+                                        resolvedDirectUrl = threadsMedia.videoUrl
+                                        VideoMetadata(
+                                            title = threadsMedia.title,
+                                            uploader = threadsMedia.uploader,
+                                            durationText = "",
+                                            thumbnailUrl = threadsMedia.thumbnailUrl,
+                                            webUrl = targetUrl
+                                        )
+                                    } else {
+                                        BlinkCatchApp.ensureInitialized(applicationContext)
+                                        fetchViaYoutubeDl(targetUrl, platform)
+                                    }
+                                }
+                                UrlExtractor.isRedditUrl(targetUrl) -> {
+                                    val canonicalUrl = RedditExtractor.resolveCanonicalUrl(targetUrl)
+                                    resolvedDownloadUrl = canonicalUrl
+                                    BlinkCatchApp.ensureInitialized(applicationContext)
+                                    try {
+                                        fetchViaYoutubeDl(canonicalUrl, platform)
+                                    } catch (_: Exception) {
+                                        val redditMedia = RedditExtractor.extract(canonicalUrl)
+                                            ?: throw IllegalStateException("Reddit video unavailable")
+                                        resolvedDirectUrl = redditMedia.bestStreamUrl
+                                        VideoMetadata(
+                                            title = redditMedia.title,
+                                            uploader = redditMedia.uploader,
+                                            durationText = if (redditMedia.durationSeconds > 0) "${redditMedia.durationSeconds}s" else "",
+                                            thumbnailUrl = redditMedia.thumbnailUrl,
+                                            webUrl = canonicalUrl
+                                        )
+                                    }
+                                }
+                                UrlExtractor.isLinkedInUrl(targetUrl) -> {
+                                    val canonicalUrl = LinkedInExtractor.resolveCanonicalUrl(targetUrl)
+                                    resolvedDownloadUrl = canonicalUrl
+                                    BlinkCatchApp.ensureInitialized(applicationContext)
+                                    try {
+                                        fetchViaYoutubeDl(canonicalUrl, platform)
+                                    } catch (_: Exception) {
+                                        val linkedInMedia = LinkedInExtractor.extract(canonicalUrl)
+                                            ?: throw IllegalStateException("LinkedIn video unavailable")
+                                        resolvedDirectUrl = linkedInMedia.videoUrl
+                                        VideoMetadata(
+                                            title = linkedInMedia.title,
+                                            uploader = linkedInMedia.uploader,
+                                            durationText = "",
+                                            thumbnailUrl = linkedInMedia.thumbnailUrl,
+                                            webUrl = canonicalUrl
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    BlinkCatchApp.ensureInitialized(applicationContext)
+                                    fetchViaYoutubeDl(targetUrl, platform)
+                                }
                             }
-                            val info = YoutubeDL.getInstance().getInfo(request)
-                            VideoMetadata(
-                                title = info.title ?: "Online Video",
-                                uploader = info.uploader ?: platform,
-                                durationText = if (info.duration > 0) "${info.duration}s" else "",
-                                thumbnailUrl = info.thumbnail,
-                                webUrl = targetUrl
-                            )
                         }
                         metadata = fetchedMeta
                         isLoading = false
                     } catch (e: Exception) {
                         isLoading = false
-                        errorMessage = "Could not fetch preview. Tap below to download directly."
+                        errorMessage = if (UrlExtractor.isThreadsUrl(targetUrl)) {
+                            "Could not preview this Threads post (it may be text/image-only or private). Tap below to retry download."
+                        } else {
+                            "Could not fetch preview. Tap below to download directly."
+                        }
                     }
                 }
 
@@ -96,10 +150,11 @@ class ShareActivity : ComponentActivity() {
                         val mediaTitle = metadata?.title ?: "Media ($platform)"
                         DownloadService.startDownload(
                             context = this@ShareActivity,
-                            url = targetUrl,
+                            url = resolvedDownloadUrl,
                             formatSpec = selectedFormat.formatSpec,
                             title = mediaTitle,
-                            isAudio = selectedFormat.isAudioOnly
+                            isAudio = selectedFormat.isAudioOnly,
+                            directUrl = resolvedDirectUrl
                         )
                         val typeText = if (selectedFormat.isAudioOnly) "audio" else "video"
                         Toast.makeText(
@@ -112,5 +167,23 @@ class ShareActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun fetchViaYoutubeDl(url: String, platform: String): VideoMetadata {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--no-playlist")
+            addOption("--no-check-certificates")
+            addOption("--no-warnings")
+            addOption("--no-update")
+            addOption("--add-header", "Accept-Language: en-US,en;q=0.9")
+        }
+        val info = YoutubeDL.getInstance().getInfo(request)
+        return VideoMetadata(
+            title = info.title ?: "Online Video",
+            uploader = info.uploader ?: platform,
+            durationText = if (info.duration > 0) "${info.duration}s" else "",
+            thumbnailUrl = info.thumbnail,
+            webUrl = url
+        )
     }
 }

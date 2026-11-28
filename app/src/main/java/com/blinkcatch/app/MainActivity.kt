@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                                         lifecycleScope.launch {
                                             try {
                                                 val status = withContext(Dispatchers.IO) {
+                                                    BlinkCatchApp.ensureInitialized(applicationContext)
                                                     YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
                                                 }
                                                 Toast.makeText(context, "Engine updated: $status", Toast.LENGTH_LONG).show()
@@ -252,7 +253,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "YouTube, Instagram Reels, Twitter (X), TikTok & more.",
+                                text = "YouTube, Instagram, Reddit, Threads, LinkedIn, X, TikTok & more.",
                                 color = Color.White.copy(alpha = 0.9f),
                                 fontSize = 14.sp
                             )
@@ -273,7 +274,7 @@ class MainActivity : ComponentActivity() {
                     value = inputUrl,
                     onValueChange = { inputUrl = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Paste video or reel URL...") },
+                    placeholder = { Text("Paste video, Reddit, Threads, or LinkedIn URL...") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp)
                 )
@@ -363,8 +364,8 @@ class MainActivity : ComponentActivity() {
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "1. Open YouTube, Instagram, or Twitter.\n" +
-                                    "2. Tap 'Share' on any video/reel.\n" +
+                            text = "1. Open YouTube, Instagram, Reddit, Threads, LinkedIn, or X.\n" +
+                                    "2. Tap 'Share' on any video/reel/post.\n" +
                                     "3. Choose 'FaizIt' from the share sheet.\n" +
                                     "4. Pick Video or MP3, and it downloads directly in the background!",
                             style = MaterialTheme.typography.bodyMedium,

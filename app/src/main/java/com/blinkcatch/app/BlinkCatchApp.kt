@@ -8,6 +8,7 @@ import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,11 +18,23 @@ class BlinkCatchApp : Application() {
     companion object {
         const val CHANNEL_ID = "faizit_downloads_v1"
         private const val TAG = "FaizItApp"
+
+        @Volatile
+        private var initDeferred = CompletableDeferred<Boolean>()
+
+        /**
+         * Suspends until YoutubeDL and FFmpeg have completed initial setup.
+         * Safe to call from Activities or Services on cold start.
+         */
+        suspend fun ensureInitialized(context: android.content.Context): Boolean {
+            return initDeferred.await()
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        initDeferred = CompletableDeferred()
 
         // Asynchronously initialize YoutubeDL & FFmpeg so app starts in milliseconds
         CoroutineScope(Dispatchers.IO).launch {
@@ -29,6 +42,7 @@ class BlinkCatchApp : Application() {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
                 Log.d(TAG, "YoutubeDL & FFmpeg initialized successfully")
+                initDeferred.complete(true)
 
                 // Auto-update YoutubeDL engine to latest upstream version on background start
                 try {
@@ -37,8 +51,9 @@ class BlinkCatchApp : Application() {
                 } catch (updateEx: Exception) {
                     Log.w(TAG, "YoutubeDL auto-update on start skipped: ${updateEx.message}")
                 }
-            } catch (e: YoutubeDLException) {
+            } catch (e: Throwable) {
                 Log.e(TAG, "Failed to initialize YoutubeDL: ${e.message}", e)
+                initDeferred.complete(false)
             }
         }
     }
