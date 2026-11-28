@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
         urlInput?.focus();
         return;
       }
-      showToast('Install the FaizIt Android App (top right) to download directly!');
+      showToast('Install the FYEZ AI Android App (top right) to download directly!');
     });
   }
 

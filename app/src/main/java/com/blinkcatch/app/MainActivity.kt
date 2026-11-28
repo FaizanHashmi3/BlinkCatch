@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "FaizIt",
+                                text = "FYEZ AI",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
                             )
@@ -366,7 +366,7 @@ class MainActivity : ComponentActivity() {
                         Text(
                             text = "1. Open YouTube, Instagram, Reddit, Threads, LinkedIn, or X.\n" +
                                     "2. Tap 'Share' on any video/reel/post.\n" +
-                                    "3. Choose 'FaizIt' from the share sheet.\n" +
+                                    "3. Choose 'FYEZ AI' from the share sheet.\n" +
                                     "4. Pick Video or MP3, and it downloads directly in the background!",
                             style = MaterialTheme.typography.bodyMedium,
                             lineHeight = 22.sp,

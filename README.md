@@ -1,6 +1,6 @@
-# ⚡ FaizIt - Ultra-Fast 1-Tap Media Downloader for Android
+# ⚡ FYEZ AI - Ultra-Fast 1-Tap Media Downloader for Android
 
-**FaizIt** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
+**FYEZ AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
 
 Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) • [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03) • `mdfaizanhashmi3@gmail.com`).
 
@@ -10,7 +10,7 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 
 1. **Native Share Sheet Integration (`ACTION_SEND`)**:
    - Tap "Share" on any video in Instagram, YouTube, X, or TikTok.
-   - Select **FaizIt**.
+   - Select **FYEZ AI**.
    - A lightweight, transparent bottom sheet appears directly over the video player.
 
 2. **Multi-Resolution & Format Extractor**:
@@ -19,7 +19,7 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 
 3. **Background Foreground Download Service**:
    - Runs in the background with persistent notification progress (Speed & ETA).
-   - Once finished, files are indexed into **Gallery / Google Photos / Downloads / FaizIt** via Android `MediaScannerConnection`.
+   - Once finished, files are indexed into **Gallery / Google Photos / Downloads / FYEZ AI** via Android `MediaScannerConnection`.
 
 4. **Zero Server Footprint (On-Device Extraction Engine)**:
    - Uses `youtubedl-android` (modern `yt-dlp` wrapper) with bundled FFmpeg.

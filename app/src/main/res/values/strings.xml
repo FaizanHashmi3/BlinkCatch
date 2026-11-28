@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">FaizIt</string>
-    <string name="channel_download_name">FaizIt Downloads</string>
+    <string name="app_name">FYEZ AI</string>
+    <string name="channel_download_name">FYEZ AI Downloads</string>
     <string name="channel_download_desc">Notifications showing media download progress</string>
-    <string name="action_share_title">FaizIt Downloader</string>
+    <string name="action_share_title">FYEZ AI Downloader</string>
     <string name="cancel">Cancel</string>
     <string name="download">Download</string>
     <string name="fetching_info">Analyzing video link...</string>

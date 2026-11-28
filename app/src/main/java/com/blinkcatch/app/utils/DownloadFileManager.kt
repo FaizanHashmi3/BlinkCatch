@@ -25,7 +25,7 @@ object DownloadFileManager {
     val downloadFolder: File
         get() = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "FaizIt"
+            "FYEZ AI"
         )
 
     fun getDownloadedFiles(): List<DownloadedMediaItem> {

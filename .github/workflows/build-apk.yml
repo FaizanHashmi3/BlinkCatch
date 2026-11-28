@@ -1,4 +1,4 @@
-name: Build FaizIt APK
+name: Build FYEZ AI APK
 
 on:
   push:
@@ -32,15 +32,15 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Prepare Named FaizIt APK
+      - name: Prepare Named FYEZ AI APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/FaizIt.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/FyezAI.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FaizIt-arm64-APK
-          path: app/build/outputs/apk/debug/FaizIt.apk
+          name: FyezAI-arm64-APK
+          path: app/build/outputs/apk/debug/FyezAI.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -48,16 +48,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.0
-          name: "FaizIt v1.0.0 Release"
+          name: "FYEZ AI v1.0.0 Release"
           body: |
-            ### ⚡ FaizIt v1.0.0 - 1-Tap Media Downloader for Android
+            ### ⚡ FYEZ AI v1.0.0 - 1-Tap Media Downloader for Android
             - Native Android Share Sheet (`ACTION_SEND`) overlay
             - On-Device `yt-dlp` & FFmpeg extraction engine
             - Supports Instagram Reels, YouTube Shorts, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook
             - Architecture: `arm64-v8a` (~34.8 MB)
             - Gallery & MediaStore auto-indexing
           files: |
-            app/build/outputs/apk/debug/FaizIt.apk
+            app/build/outputs/apk/debug/FyezAI.apk
             app/build/outputs/apk/debug/app-debug.apk
           draft: false
           prerelease: false

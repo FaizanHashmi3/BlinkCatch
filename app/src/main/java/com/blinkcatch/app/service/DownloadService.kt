@@ -126,7 +126,7 @@ class DownloadService : Service() {
     ) {
         val downloadFolder = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "FaizIt"
+            "FYEZ AI"
         )
         if (!downloadFolder.exists()) {
             downloadFolder.mkdirs()

@@ -2,6 +2,12 @@
   publish = "docs"
 
 [[redirects]]
+  from = "/FyezAI.apk"
+  to = "https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk"
+  status = 302
+  force = true
+
+[[redirects]]
   from = "/FaizIt.apk"
   to = "https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk"
   status = 302
@@ -17,5 +23,5 @@
   for = "/*.apk"
   [headers.values]
     Content-Type = "application/vnd.android.package-archive"
-    Content-Disposition = "attachment; filename=\"FaizIt.apk\""
+    Content-Disposition = "attachment; filename=\"FyezAI.apk\""
     Cache-Control = "public, max-age=31536000, immutable"

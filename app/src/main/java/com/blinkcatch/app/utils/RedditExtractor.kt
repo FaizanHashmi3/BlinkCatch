@@ -28,7 +28,7 @@ data class ExtractedRedditMedia(
  */
 object RedditExtractor {
 
-    private const val REDDIT_UA = "android:com.blinkcatch.app:v1.0.0 (by /u/faizit_app)"
+    private const val REDDIT_UA = "android:com.blinkcatch.app:v1.0.0 (by /u/fyez_ai_app)"
 
     private val TRACKING_PARAMS = setOf("utm_source", "utm_medium", "utm_name", "utm_term", "utm_content", "share_id", "rdt", "ref", "ref_source")
 
