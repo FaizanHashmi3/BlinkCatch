@@ -353,7 +353,7 @@ class DownloadService : Service() {
         }
 
         if (!hasRetried && tryUpdateEngine(title)) {
-            downloadMedia(canonicalUrl, format, title, isAudio, preResolvedStreamUrl = null, hasRetried = true)
+            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
             return
         }
 
@@ -452,7 +452,7 @@ class DownloadService : Service() {
         }
 
         if (!hasRetried && tryUpdateEngine(title)) {
-            downloadMedia(canonicalUrl, format, title, isAudio, preResolvedStreamUrl = null, hasRetried = true)
+            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
             return
         }
 
