@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "YouTube, Instagram, Pinterest, Reddit, Threads, LinkedIn, X, TikTok & more.",
+                                text = "YouTube, Instagram, Pinterest (video & photo), Reddit, Threads, LinkedIn, X, TikTok & more.",
                                 color = Color.White.copy(alpha = 0.9f),
                                 fontSize = 14.sp
                             )
@@ -335,7 +335,13 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Icon(imageVector = Icons.Default.Download, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isAudioOnly) "Download MP3 Audio" else "Download Video")
+                    Text(
+                        when {
+                            isAudioOnly -> "Download MP3 Audio"
+                            UrlExtractor.isPinterestUrl(inputUrl) -> "Download Video / Photo"
+                            else -> "Download Video"
+                        }
+                    )
                 }
             }
 

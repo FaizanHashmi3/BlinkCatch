@@ -17,6 +17,13 @@ data class VideoMetadata(
 )
 
 object FormatPresets {
+    val photoFormat = VideoFormatItem(
+        id = "photo",
+        label = "Original Photo",
+        description = "Full-resolution image",
+        formatSpec = "photo"
+    )
+
     val defaultFormats = listOf(
         VideoFormatItem(
             id = "1080p",

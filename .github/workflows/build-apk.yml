@@ -29,6 +29,9 @@ jobs:
         with:
           gradle-version: 8.5
 
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --stacktrace
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
@@ -53,7 +56,7 @@ jobs:
             ### ⚡ FYEZ AI v1.0.0 - 1-Tap Media Downloader for Android
             - Native Android Share Sheet (`ACTION_SEND`) overlay
             - On-Device `yt-dlp` & FFmpeg extraction engine
-            - Supports Instagram Reels, YouTube Shorts, Pinterest, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook
+            - Supports Instagram Reels, YouTube Shorts, Pinterest (videos & photos), Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook
             - Architecture: `arm64-v8a` (~34.8 MB)
             - Gallery & MediaStore auto-indexing
           files: |

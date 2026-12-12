@@ -7,24 +7,28 @@ import java.net.URI
 
 data class ExtractedPinterestMedia(
     val canonicalUrl: String,
-    val videoUrl: String,
+    val videoUrl: String?,
+    val imageUrls: List<String>,
     val title: String,
     val uploader: String,
     val thumbnailUrl: String?
-)
+) {
+    val isVideo: Boolean get() = !videoUrl.isNullOrBlank()
+    val isPhoto: Boolean get() = !isVideo && imageUrls.isNotEmpty()
+    val primaryUrl: String? get() = videoUrl ?: imageUrls.firstOrNull()
+}
 
 /**
  * Resolves pin.it short links and provides an on-device HTML fallback for
- * public Pinterest video pins. yt-dlp's Pinterest extractor remains the
- * primary path; this covers pins where its JSON request is blocked or
- * rate-limited (HTTP 403).
+ * public Pinterest pins (video and single-photo pins). yt-dlp's Pinterest
+ * extractor remains the primary path; this covers pins where its JSON
+ * request is blocked or rate-limited (HTTP 403), and image-only pins that
+ * yt-dlp cannot extract.
  */
 object PinterestExtractor {
 
     private const val BROWSER_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-
-    private const val GENERIC_TITLE = "Pinterest Video"
 
     private val BROWSER_HEADERS = mapOf(
         "User-Agent" to BROWSER_UA,
@@ -41,6 +45,11 @@ object PinterestExtractor {
 
     private val META_TAG_REGEX = Regex(
         """<meta\b[^>]+>""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val PINIMG_SIZE_SEGMENT_REGEX = Regex(
+        """^(https?://i\.pinimg\.com/)(?:\d+x\d*|originals)(/)""",
         setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -81,34 +90,47 @@ object PinterestExtractor {
         val canonical = resolveCanonicalUrl(rawUrl)
         val res = HttpFetchUtils.fetchText(canonical, BROWSER_HEADERS) ?: return null
         if (res.statusCode !in 200..299 || res.body.isEmpty()) return null
+        return parseHtml(canonical, res.body)
+    }
 
-        val html = res.body
+    internal fun parseHtml(canonical: String, html: String): ExtractedPinterestMedia? {
         val jsonLd = extractJsonLd(html)
         val meta = extractMeta(html)
 
-        val videoUrl = jsonLd.videoUrl
-            ?: meta.ogVideo
-            ?: return null
+        val videoUrl = jsonLd.videoUrl ?: meta.ogVideo
+        val hasVideoMarker = videoUrl != null || jsonLd.hasVideoObject || meta.ogVideo != null
+        val photos = if (hasVideoMarker && videoUrl == null) {
+            emptyList()
+        } else {
+            (jsonLd.imageUrls + listOfNotNull(meta.ogImage))
+                .filterNot { isVideoThumbnail(it) }
+                .distinct()
+        }
+
+        if (videoUrl == null && photos.isEmpty()) return null
 
         val title = (jsonLd.title ?: meta.ogTitle)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: GENERIC_TITLE
+            ?: if (videoUrl != null) "Pinterest Video" else "Pinterest Photo"
 
         return ExtractedPinterestMedia(
             canonicalUrl = canonical,
             videoUrl = videoUrl,
+            imageUrls = photos,
             title = title,
             uploader = jsonLd.uploader?.takeIf { it.isNotBlank() } ?: "Pinterest",
-            thumbnailUrl = jsonLd.thumbnailUrl ?: meta.ogImage
+            thumbnailUrl = jsonLd.thumbnailUrl ?: meta.ogImage ?: photos.firstOrNull()
         )
     }
 
     private data class JsonLdInfo(
         val videoUrl: String?,
+        val imageUrls: List<String>,
         val title: String?,
         val uploader: String?,
-        val thumbnailUrl: String?
+        val thumbnailUrl: String?,
+        val hasVideoObject: Boolean
     )
 
     private fun extractJsonLd(html: String): JsonLdInfo {
@@ -116,6 +138,8 @@ object PinterestExtractor {
         var title: String? = null
         var uploader: String? = null
         var thumbnailUrl: String? = null
+        var hasVideoObject = false
+        val imageUrls = LinkedHashSet<String>()
 
         for (match in JSON_LD_REGEX.findAll(html)) {
             val root = try {
@@ -133,6 +157,7 @@ object PinterestExtractor {
                 val isSocialPost = type.contains("SocialMediaPosting", ignoreCase = true)
 
                 if (isVideoObject) {
+                    hasVideoObject = true
                     if (videoUrl == null) {
                         val candidate = HttpFetchUtils.unescapeUrl(obj.optString("contentUrl", ""))
                         if (isVideoUrl(candidate)) {
@@ -145,6 +170,7 @@ object PinterestExtractor {
                     if (thumbnailUrl == null) {
                         thumbnailUrl = cleanImageUrl(obj.optString("thumbnailUrl", ""))
                     }
+                    collectImageUrls(obj.opt("image"), imageUrls)
                 }
 
                 if (isSocialPost) {
@@ -154,8 +180,9 @@ object PinterestExtractor {
                     if (uploader == null) {
                         uploader = extractAuthor(obj)
                     }
+                    collectImageUrls(obj.opt("image"), imageUrls)
                     if (thumbnailUrl == null) {
-                        thumbnailUrl = cleanImageUrl(obj.optString("image", ""))
+                        thumbnailUrl = imageUrls.firstOrNull()
                     }
                 }
             }
@@ -163,9 +190,11 @@ object PinterestExtractor {
 
         return JsonLdInfo(
             videoUrl = videoUrl,
+            imageUrls = imageUrls.toList(),
             title = title?.let { HttpFetchUtils.unescapeUrl(it) },
             uploader = uploader,
-            thumbnailUrl = thumbnailUrl
+            thumbnailUrl = thumbnailUrl ?: imageUrls.firstOrNull(),
+            hasVideoObject = hasVideoObject
         )
     }
 
@@ -182,6 +211,23 @@ object PinterestExtractor {
                 for (i in 0 until node.length()) {
                     collectJsonObjects(node.opt(i), out)
                 }
+            }
+        }
+    }
+
+    private fun collectImageUrls(node: Any?, out: MutableSet<String>) {
+        when (node) {
+            is String -> cleanImageUrl(node)?.let { out.add(it) }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectImageUrls(node.opt(i), out)
+                }
+            }
+            is JSONObject -> {
+                val candidate = node.optString("url", "")
+                    .ifBlank { node.optString("contentUrl", "") }
+                    .ifBlank { node.optString("thumbnailUrl", "") }
+                cleanImageUrl(candidate)?.let { out.add(it) }
             }
         }
     }
@@ -241,7 +287,26 @@ object PinterestExtractor {
 
     private fun cleanImageUrl(raw: String): String? {
         val decoded = HttpFetchUtils.unescapeUrl(raw)
-        return decoded.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim()
+        if (!decoded.startsWith("http://") && !decoded.startsWith("https://")) return null
+        if (isVideoMediaUrl(decoded)) return null
+        return PINIMG_SIZE_SEGMENT_REGEX.replace(decoded) { match ->
+            "${match.groupValues[1]}originals${match.groupValues[2]}"
+        }
+    }
+
+    private fun isVideoMediaUrl(url: String): Boolean {
+        val lower = url.substringBefore('?').substringBefore('#').lowercase()
+        return lower.endsWith(".mp4") ||
+            lower.endsWith(".m3u8") ||
+            lower.endsWith(".mpd") ||
+            (lower.contains("pinimg.com/videos/") && !lower.contains("/thumbnails/"))
+    }
+
+    private fun isVideoThumbnail(url: String): Boolean {
+        return url.contains("pinimg.com/videos/thumbnails/", ignoreCase = true)
     }
 
     private fun isVideoUrl(url: String): Boolean {

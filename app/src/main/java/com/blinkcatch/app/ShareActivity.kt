@@ -49,6 +49,7 @@ class ShareActivity : ComponentActivity() {
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var resolvedDownloadUrl by remember { mutableStateOf(targetUrl) }
                 var resolvedDirectUrl by remember { mutableStateOf<String?>(null) }
+                var isPhotoPost by remember { mutableStateOf(false) }
 
                 // Check notification permission for Android 13+
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -130,8 +131,9 @@ class ShareActivity : ComponentActivity() {
                                         fetchViaYoutubeDl(canonicalUrl, platform)
                                     } catch (_: Exception) {
                                         val pinterestMedia = PinterestExtractor.extract(canonicalUrl)
-                                            ?: throw IllegalStateException("Pinterest video unavailable")
-                                        resolvedDirectUrl = pinterestMedia.videoUrl
+                                            ?: throw IllegalStateException("Pinterest media unavailable")
+                                        resolvedDirectUrl = pinterestMedia.primaryUrl
+                                        isPhotoPost = pinterestMedia.isPhoto
                                         VideoMetadata(
                                             title = pinterestMedia.title,
                                             uploader = pinterestMedia.uploader,
@@ -155,7 +157,7 @@ class ShareActivity : ComponentActivity() {
                             UrlExtractor.isThreadsUrl(targetUrl) ->
                                 "Could not preview this Threads post (it may be text/image-only or private). Tap below to retry download."
                             UrlExtractor.isPinterestUrl(targetUrl) ->
-                                "Could not preview this Pinterest pin (it may be image-only or private). Tap below to retry download."
+                                "Could not preview this Pinterest pin (it may be private or removed). Tap below to retry download."
                             else ->
                                 "Could not fetch preview. Tap below to download directly."
                         }
@@ -168,9 +170,11 @@ class ShareActivity : ComponentActivity() {
                     isLoading = isLoading,
                     metadata = metadata,
                     errorMessage = errorMessage,
+                    photoMode = isPhotoPost,
                     onDismiss = { finish() },
                     onDownloadSelected = { selectedFormat ->
-                        val mediaTitle = metadata?.title ?: "Media ($platform)"
+                        val mediaTitle = metadata?.title
+                            ?: if (isPhotoPost) "Pinterest Photo" else "Media ($platform)"
                         DownloadService.startDownload(
                             context = this@ShareActivity,
                             url = resolvedDownloadUrl,
@@ -179,7 +183,11 @@ class ShareActivity : ComponentActivity() {
                             isAudio = selectedFormat.isAudioOnly,
                             directUrl = resolvedDirectUrl
                         )
-                        val typeText = if (selectedFormat.isAudioOnly) "audio" else "video"
+                        val typeText = when {
+                            selectedFormat.isAudioOnly -> "audio"
+                            isPhotoPost -> "photo"
+                            else -> "video"
+                        }
                         Toast.makeText(
                             this@ShareActivity,
                             "Downloading $typeText in background...",

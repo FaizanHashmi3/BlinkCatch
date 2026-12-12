@@ -482,8 +482,14 @@ class DownloadService : Service() {
         val canonicalUrl = PinterestExtractor.resolveCanonicalUrl(originalUrl)
         val existingFiles = snapshotFiles(downloadFolder)
 
-        // If ShareActivity already resolved a direct pinimg stream, use it immediately
+        // If ShareActivity already resolved a direct pinimg stream or photo, use it immediately
         if (!preResolvedStreamUrl.isNullOrBlank()) {
+            if (!isAudio && isImageUrl(preResolvedStreamUrl)) {
+                if (downloadPinterestPhotos(listOf(preResolvedStreamUrl), title, downloadFolder)) {
+                    return
+                }
+            }
+
             val baseName = resolveUniqueBaseName(
                 downloadFolder,
                 UrlExtractor.sanitizeFileName(title, "Pinterest_Video")
@@ -523,45 +529,53 @@ class DownloadService : Service() {
             Log.w(TAG, "yt-dlp Pinterest primary extraction failed: ${primaryEx.message}")
         }
 
-        // Secondary path: JSON-LD / OpenGraph HTML fallback -> direct pinimg stream
+        // Secondary path: JSON-LD / OpenGraph HTML fallback -> direct pinimg stream or photos
         updateProgressNotification(title, 0, "Trying Pinterest HTML fallback...")
         val extracted = PinterestExtractor.extract(canonicalUrl)
         if (extracted != null) {
             val effectiveTitle = resolveDisplayTitle(title, extracted.title, "Pinterest Media")
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(effectiveTitle, "Pinterest_Video")
-            )
-            val isAdaptive = extracted.videoUrl.contains(".m3u8", ignoreCase = true) ||
-                extracted.videoUrl.contains(".mpd", ignoreCase = true)
+            val fallbackVideoUrl = extracted.videoUrl
 
-            try {
-                executeYoutubeDl(
-                    targetUrl = extracted.videoUrl,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (isAdaptive || isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = true,
-                    referer = "https://www.pinterest.com/",
-                    notificationTitle = effectiveTitle
+            if (fallbackVideoUrl.isNullOrBlank()) {
+                if (!isAudio && downloadPinterestPhotos(extracted.imageUrls, effectiveTitle, downloadFolder)) {
+                    return
+                }
+            } else {
+                val baseName = resolveUniqueBaseName(
+                    downloadFolder,
+                    UrlExtractor.sanitizeFileName(effectiveTitle, "Pinterest_Video")
                 )
-                handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (fallbackEx: Exception) {
-                Log.w(TAG, "YoutubeDL failed on Pinterest fallback stream: ${fallbackEx.message}")
-                if (!isAudio && !isAdaptive && extracted.videoUrl.contains(".mp4", ignoreCase = true)) {
-                    val destFile = File(downloadFolder, "$baseName.mp4")
-                    if (HttpFetchUtils.downloadBinaryFile(
-                            fileUrl = extracted.videoUrl,
-                            destinationFile = destFile,
-                            headers = mapOf(
-                                "User-Agent" to DESKTOP_USER_AGENT,
-                                "Referer" to "https://www.pinterest.com/"
-                            )
-                        ) { pct -> updateProgressNotification(effectiveTitle, pct, "$pct%") }
-                    ) {
-                        handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
-                        return
+                val isAdaptive = fallbackVideoUrl.contains(".m3u8", ignoreCase = true) ||
+                    fallbackVideoUrl.contains(".mpd", ignoreCase = true)
+
+                try {
+                    executeYoutubeDl(
+                        targetUrl = fallbackVideoUrl,
+                        outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
+                        format = if (isAdaptive || isAudio) format else "best",
+                        isAudio = isAudio,
+                        useDesktopUserAgent = true,
+                        referer = "https://www.pinterest.com/",
+                        notificationTitle = effectiveTitle
+                    )
+                    handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
+                    return
+                } catch (fallbackEx: Exception) {
+                    Log.w(TAG, "YoutubeDL failed on Pinterest fallback stream: ${fallbackEx.message}")
+                    if (!isAudio && !isAdaptive && fallbackVideoUrl.contains(".mp4", ignoreCase = true)) {
+                        val destFile = File(downloadFolder, "$baseName.mp4")
+                        if (HttpFetchUtils.downloadBinaryFile(
+                                fileUrl = fallbackVideoUrl,
+                                destinationFile = destFile,
+                                headers = mapOf(
+                                    "User-Agent" to DESKTOP_USER_AGENT,
+                                    "Referer" to "https://www.pinterest.com/"
+                                )
+                            ) { pct -> updateProgressNotification(effectiveTitle, pct, "$pct%") }
+                        ) {
+                            handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
+                            return
+                        }
                     }
                 }
             }
@@ -572,7 +586,117 @@ class DownloadService : Service() {
             return
         }
 
-        handleDownloadError(title, "Failed to extract Pinterest video (pin may be image-only, private, or removed)")
+        handleDownloadError(title, "Failed to extract Pinterest media (pin may be private or removed)")
+    }
+
+    private fun isImageUrl(url: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return path.endsWith(".jpg") ||
+            path.endsWith(".jpeg") ||
+            path.endsWith(".png") ||
+            path.endsWith(".webp") ||
+            path.endsWith(".gif")
+    }
+
+    private fun imageExtension(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return when {
+            path.endsWith(".png") -> "png"
+            path.endsWith(".webp") -> "webp"
+            path.endsWith(".gif") -> "gif"
+            else -> "jpg"
+        }
+    }
+
+    private fun downloadPinterestPhotos(
+        photoUrls: List<String>,
+        title: String,
+        downloadFolder: File
+    ): Boolean {
+        val uniqueUrls = photoUrls.distinct().filter { isImageUrl(it) }
+        if (uniqueUrls.isEmpty()) return false
+
+        val baseName = UrlExtractor.sanitizeFileName(title, "Pinterest_Photo")
+        val savedFiles = mutableListOf<File>()
+
+        for ((index, photoUrl) in uniqueUrls.withIndex()) {
+            val suffix = if (uniqueUrls.size > 1) "_${index + 1}" else ""
+            val fileName = resolveUniqueBaseName(downloadFolder, "$baseName$suffix")
+            val destFile = File(downloadFolder, "$fileName.${imageExtension(photoUrl)}")
+            val statusPrefix = if (uniqueUrls.size > 1) {
+                "Photo ${index + 1}/${uniqueUrls.size}"
+            } else {
+                "Downloading photo"
+            }
+
+            updateProgressNotification(title, 0, "$statusPrefix...")
+            val success = HttpFetchUtils.downloadBinaryFile(
+                fileUrl = photoUrl,
+                destinationFile = destFile,
+                headers = mapOf(
+                    "User-Agent" to DESKTOP_USER_AGENT,
+                    "Referer" to "https://www.pinterest.com/",
+                    "Accept" to "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                )
+            ) { pct ->
+                updateProgressNotification(title, pct, "$statusPrefix: $pct%")
+            }
+
+            if (success) {
+                savedFiles.add(destFile)
+            } else {
+                destFile.delete()
+            }
+        }
+
+        if (savedFiles.isEmpty()) return false
+
+        handlePhotoDownloadSuccess(title, savedFiles)
+        return true
+    }
+
+    private fun handlePhotoDownloadSuccess(title: String, files: List<File>) {
+        MediaScannerConnection.scanFile(
+            applicationContext,
+            files.map { it.absolutePath }.toTypedArray(),
+            files.map { imageMimeType(it) }.toTypedArray()
+        ) { path, uri ->
+            Log.d(TAG, "MediaScanner registered: $path -> $uri")
+        }
+
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val completionId = (System.currentTimeMillis() % 100000).toInt() + 2000
+        val completedNotification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_download)
+            .setContentTitle("Download Complete! ✅")
+            .setContentText(
+                if (files.size == 1) "🖼️ $title" else "🖼️ $title (${files.size} photos)"
+            )
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
+        notificationManager.notify(completionId, completedNotification)
+    }
+
+    private fun imageMimeType(file: File): String {
+        return when (file.extension.lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+        }
     }
 
     private fun downloadStandardMedia(
@@ -697,7 +821,15 @@ class DownloadService : Service() {
     private fun handleDownloadSuccess(title: String, file: File?, isAudio: Boolean) {
         // Register file with Android MediaStore so it immediately appears in Gallery & Music players
         file?.let { target ->
-            val mimeType = if (isAudio || target.extension.equals("mp3", ignoreCase = true)) "audio/mpeg" else "video/mp4"
+            val extension = target.extension.lowercase()
+            val mimeType = when {
+                isAudio || extension == "mp3" -> "audio/mpeg"
+                extension == "jpg" || extension == "jpeg" -> "image/jpeg"
+                extension == "png" -> "image/png"
+                extension == "webp" -> "image/webp"
+                extension == "gif" -> "image/gif"
+                else -> "video/mp4"
+            }
             MediaScannerConnection.scanFile(
                 applicationContext,
                 arrayOf(target.absolutePath),
@@ -719,10 +851,19 @@ class DownloadService : Service() {
 
         // Completion notification with distinct ID so it NEVER disappears when service stops
         val completionId = (System.currentTimeMillis() % 100000).toInt() + 2000
+        val isImageFile = file?.extension?.lowercase()?.let {
+            it in setOf("jpg", "jpeg", "png", "webp", "gif")
+        } ?: false
         val completedNotification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle("Download Complete! ✅")
-            .setContentText(if (isAudio) "🎵 $title (Saved as MP3)" else "🎬 $title")
+            .setContentText(
+                when {
+                    isAudio -> "🎵 $title (Saved as MP3)"
+                    isImageFile -> "🖼️ $title"
+                    else -> "🎬 $title"
+                }
+            )
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setOngoing(false)
