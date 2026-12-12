@@ -243,7 +243,7 @@ object OpenGraphParser {
                 "og:image:secure_url" -> ogImage = content
                 "og:image", "og:image:url" -> if (ogImage == null) ogImage = content
                 "twitter:image", "twitter:image:src" -> if (twitterImage == null) twitterImage = content
-                "og:description", "twitter:description" -> if (description == null) description = content
+                "og:description", "twitter:description", "description" -> if (description == null) description = content
                 "og:site_name" -> if (siteName == null) siteName = content
             }
         }
