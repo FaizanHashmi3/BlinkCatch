@@ -1,6 +1,6 @@
 # ⚡ FYEZ AI - Ultra-Fast 1-Tap Media Downloader for Android
 
-**FYEZ AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
+**FYEZ AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Pinterest, Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
 
 Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) • [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03) • `mdfaizanhashmi3@gmail.com`).
 
@@ -9,7 +9,7 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 ## 🌟 Key Features
 
 1. **Native Share Sheet Integration (`ACTION_SEND`)**:
-   - Tap "Share" on any video in Instagram, YouTube, X, or TikTok.
+   - Tap "Share" on any video or pin in Instagram, YouTube, Pinterest, X, or TikTok.
    - Select **FYEZ AI**.
    - A lightweight, transparent bottom sheet appears directly over the video player.
 

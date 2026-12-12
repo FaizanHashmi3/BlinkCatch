@@ -16,6 +16,7 @@ import com.blinkcatch.app.MainActivity
 import com.blinkcatch.app.R
 import com.blinkcatch.app.utils.HttpFetchUtils
 import com.blinkcatch.app.utils.LinkedInExtractor
+import com.blinkcatch.app.utils.PinterestExtractor
 import com.blinkcatch.app.utils.RedditExtractor
 import com.blinkcatch.app.utils.ThreadsExtractor
 import com.blinkcatch.app.utils.UrlExtractor
@@ -136,6 +137,7 @@ class DownloadService : Service() {
         val isReddit = UrlExtractor.isRedditUrl(url)
         val isThreads = UrlExtractor.isThreadsUrl(url)
         val isLinkedIn = UrlExtractor.isLinkedInUrl(url)
+        val isPinterest = UrlExtractor.isPinterestUrl(url)
 
         when {
             isThreads -> downloadThreadsMedia(
@@ -157,6 +159,15 @@ class DownloadService : Service() {
                 hasRetried = hasRetried
             )
             isLinkedIn -> downloadLinkedInMedia(
+                originalUrl = url,
+                format = format,
+                title = title,
+                isAudio = isAudio,
+                preResolvedStreamUrl = directUrl,
+                downloadFolder = downloadFolder,
+                hasRetried = hasRetried
+            )
+            isPinterest -> downloadPinterestMedia(
                 originalUrl = url,
                 format = format,
                 title = title,
@@ -457,6 +468,111 @@ class DownloadService : Service() {
         }
 
         handleDownloadError(title, "Failed to extract LinkedIn video (post may require login or contain no video)")
+    }
+
+    private fun downloadPinterestMedia(
+        originalUrl: String,
+        format: String,
+        title: String,
+        isAudio: Boolean,
+        preResolvedStreamUrl: String?,
+        downloadFolder: File,
+        hasRetried: Boolean
+    ) {
+        val canonicalUrl = PinterestExtractor.resolveCanonicalUrl(originalUrl)
+        val existingFiles = snapshotFiles(downloadFolder)
+
+        // If ShareActivity already resolved a direct pinimg stream, use it immediately
+        if (!preResolvedStreamUrl.isNullOrBlank()) {
+            val baseName = resolveUniqueBaseName(
+                downloadFolder,
+                UrlExtractor.sanitizeFileName(title, "Pinterest_Video")
+            )
+            val isAdaptive = preResolvedStreamUrl.contains(".m3u8", ignoreCase = true) ||
+                preResolvedStreamUrl.contains(".mpd", ignoreCase = true)
+            try {
+                executeYoutubeDl(
+                    targetUrl = preResolvedStreamUrl,
+                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
+                    format = if (isAdaptive || isAudio) format else "best",
+                    isAudio = isAudio,
+                    useDesktopUserAgent = true,
+                    referer = "https://www.pinterest.com/",
+                    notificationTitle = title
+                )
+                handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Direct Pinterest stream download failed, retrying canonical URL: ${e.message}")
+            }
+        }
+
+        // Primary path: yt-dlp Pinterest extractor on the canonical pin URL
+        try {
+            executeYoutubeDl(
+                targetUrl = canonicalUrl,
+                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
+                format = format,
+                isAudio = isAudio,
+                useDesktopUserAgent = true,
+                notificationTitle = title
+            )
+            handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
+            return
+        } catch (primaryEx: Exception) {
+            Log.w(TAG, "yt-dlp Pinterest primary extraction failed: ${primaryEx.message}")
+        }
+
+        // Secondary path: JSON-LD / OpenGraph HTML fallback -> direct pinimg stream
+        updateProgressNotification(title, 0, "Trying Pinterest HTML fallback...")
+        val extracted = PinterestExtractor.extract(canonicalUrl)
+        if (extracted != null) {
+            val effectiveTitle = resolveDisplayTitle(title, extracted.title, "Pinterest Media")
+            val baseName = resolveUniqueBaseName(
+                downloadFolder,
+                UrlExtractor.sanitizeFileName(effectiveTitle, "Pinterest_Video")
+            )
+            val isAdaptive = extracted.videoUrl.contains(".m3u8", ignoreCase = true) ||
+                extracted.videoUrl.contains(".mpd", ignoreCase = true)
+
+            try {
+                executeYoutubeDl(
+                    targetUrl = extracted.videoUrl,
+                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
+                    format = if (isAdaptive || isAudio) format else "best",
+                    isAudio = isAudio,
+                    useDesktopUserAgent = true,
+                    referer = "https://www.pinterest.com/",
+                    notificationTitle = effectiveTitle
+                )
+                handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
+                return
+            } catch (fallbackEx: Exception) {
+                Log.w(TAG, "YoutubeDL failed on Pinterest fallback stream: ${fallbackEx.message}")
+                if (!isAudio && !isAdaptive && extracted.videoUrl.contains(".mp4", ignoreCase = true)) {
+                    val destFile = File(downloadFolder, "$baseName.mp4")
+                    if (HttpFetchUtils.downloadBinaryFile(
+                            fileUrl = extracted.videoUrl,
+                            destinationFile = destFile,
+                            headers = mapOf(
+                                "User-Agent" to DESKTOP_USER_AGENT,
+                                "Referer" to "https://www.pinterest.com/"
+                            )
+                        ) { pct -> updateProgressNotification(effectiveTitle, pct, "$pct%") }
+                    ) {
+                        handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
+                        return
+                    }
+                }
+            }
+        }
+
+        if (!hasRetried && tryUpdateEngine(title)) {
+            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
+            return
+        }
+
+        handleDownloadError(title, "Failed to extract Pinterest video (pin may be image-only, private, or removed)")
     }
 
     private fun downloadStandardMedia(

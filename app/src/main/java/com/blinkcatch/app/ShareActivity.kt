@@ -17,6 +17,7 @@ import com.blinkcatch.app.service.DownloadService
 import com.blinkcatch.app.ui.components.QuickDownloadSheet
 import com.blinkcatch.app.ui.theme.BlinkCatchTheme
 import com.blinkcatch.app.utils.LinkedInExtractor
+import com.blinkcatch.app.utils.PinterestExtractor
 import com.blinkcatch.app.utils.RedditExtractor
 import com.blinkcatch.app.utils.ThreadsExtractor
 import com.blinkcatch.app.utils.UrlExtractor
@@ -121,6 +122,25 @@ class ShareActivity : ComponentActivity() {
                                         )
                                     }
                                 }
+                                UrlExtractor.isPinterestUrl(targetUrl) -> {
+                                    val canonicalUrl = PinterestExtractor.resolveCanonicalUrl(targetUrl)
+                                    resolvedDownloadUrl = canonicalUrl
+                                    BlinkCatchApp.ensureInitialized(applicationContext)
+                                    try {
+                                        fetchViaYoutubeDl(canonicalUrl, platform)
+                                    } catch (_: Exception) {
+                                        val pinterestMedia = PinterestExtractor.extract(canonicalUrl)
+                                            ?: throw IllegalStateException("Pinterest video unavailable")
+                                        resolvedDirectUrl = pinterestMedia.videoUrl
+                                        VideoMetadata(
+                                            title = pinterestMedia.title,
+                                            uploader = pinterestMedia.uploader,
+                                            durationText = "",
+                                            thumbnailUrl = pinterestMedia.thumbnailUrl,
+                                            webUrl = canonicalUrl
+                                        )
+                                    }
+                                }
                                 else -> {
                                     BlinkCatchApp.ensureInitialized(applicationContext)
                                     fetchViaYoutubeDl(targetUrl, platform)
@@ -131,10 +151,13 @@ class ShareActivity : ComponentActivity() {
                         isLoading = false
                     } catch (e: Exception) {
                         isLoading = false
-                        errorMessage = if (UrlExtractor.isThreadsUrl(targetUrl)) {
-                            "Could not preview this Threads post (it may be text/image-only or private). Tap below to retry download."
-                        } else {
-                            "Could not fetch preview. Tap below to download directly."
+                        errorMessage = when {
+                            UrlExtractor.isThreadsUrl(targetUrl) ->
+                                "Could not preview this Threads post (it may be text/image-only or private). Tap below to retry download."
+                            UrlExtractor.isPinterestUrl(targetUrl) ->
+                                "Could not preview this Pinterest pin (it may be image-only or private). Tap below to retry download."
+                            else ->
+                                "Could not fetch preview. Tap below to download directly."
                         }
                     }
                 }

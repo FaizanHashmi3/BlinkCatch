@@ -45,6 +45,18 @@ class UrlExtractorTest {
     }
 
     @Test
+    fun getPlatformName_identifiesPinterestVariants() {
+        assertEquals("Pinterest", UrlExtractor.getPlatformName("https://www.pinterest.com/pin/664281013778109217/"))
+        assertEquals("Pinterest", UrlExtractor.getPlatformName("https://in.pinterest.com/pin/123456789/"))
+        assertEquals("Pinterest", UrlExtractor.getPlatformName("https://www.pinterest.co.uk/pin/123456789/"))
+        assertEquals("Pinterest", UrlExtractor.getPlatformName("https://pin.it/4CVodSq"))
+
+        assertTrue(UrlExtractor.isPinterestUrl("https://pinterest.com/pin/123"))
+        assertFalse(UrlExtractor.isPinterestUrl("https://example.com/pinterest.com"))
+        assertFalse(UrlExtractor.isPinterestUrl("https://notpinterest.com/pin/123"))
+    }
+
+    @Test
     fun getPlatformName_preservesExistingPlatformsAndDoesNotFalsePositive() {
         assertEquals("YouTube", UrlExtractor.getPlatformName("https://youtu.be/abc123"))
         assertEquals("Instagram", UrlExtractor.getPlatformName("https://www.instagram.com/reel/xyz/"))

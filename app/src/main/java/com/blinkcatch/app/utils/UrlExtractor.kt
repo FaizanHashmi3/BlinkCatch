@@ -9,6 +9,11 @@ object UrlExtractor {
         Pattern.CASE_INSENSITIVE
     )
 
+    private val PINTEREST_HOST_REGEX = Regex(
+        """^(?:[a-z]{1,4}\.)?pinterest\.[a-z]{2,3}(?:\.[a-z]{2,3})?$""",
+        RegexOption.IGNORE_CASE
+    )
+
     /**
      * Extracts the first valid HTTP/HTTPS URL found in shared text.
      */
@@ -71,6 +76,11 @@ object UrlExtractor {
         return hostMatches(host, "linkedin.com") || host == "lnkd.in"
     }
 
+    fun isPinterestUrl(url: String): Boolean {
+        val host = extractHost(url)
+        return hostMatches(host, "pin.it") || PINTEREST_HOST_REGEX.matches(host)
+    }
+
     /**
      * Returns a display-friendly platform name for supported social video sources.
      */
@@ -85,6 +95,7 @@ object UrlExtractor {
             isRedditUrl(url) -> "Reddit"
             isThreadsUrl(url) -> "Threads"
             isLinkedInUrl(url) -> "LinkedIn"
+            isPinterestUrl(url) -> "Pinterest"
             else -> "Web Video"
         }
     }
