@@ -139,6 +139,16 @@ class DownloadService : Service() {
         val isLinkedIn = UrlExtractor.isLinkedInUrl(url)
         val isPinterest = UrlExtractor.isPinterestUrl(url)
 
+        // Direct image links (outside Pinterest) are saved as-is instead of going
+        // through yt-dlp, which has no extractor for a bare image URL.
+        if (!isPinterest && format == "photo" && isImageUrl(url)) {
+            if (downloadPinterestPhotos(listOf(url), title, downloadFolder, referer = null)) {
+                return
+            }
+            handleDownloadError(title, "Could not download this image.")
+            return
+        }
+
         when {
             isThreads -> downloadThreadsMedia(
                 originalUrl = url,
@@ -611,7 +621,8 @@ class DownloadService : Service() {
     private fun downloadPinterestPhotos(
         photoUrls: List<String>,
         title: String,
-        downloadFolder: File
+        downloadFolder: File,
+        referer: String? = "https://www.pinterest.com/"
     ): Boolean {
         val uniqueUrls = photoUrls.distinct().filter { isImageUrl(it) }
         if (uniqueUrls.isEmpty()) return false
@@ -630,14 +641,17 @@ class DownloadService : Service() {
             }
 
             updateProgressNotification(title, 0, "$statusPrefix...")
+            val headers = buildMap {
+                put("User-Agent", DESKTOP_USER_AGENT)
+                put("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                if (!referer.isNullOrBlank()) {
+                    put("Referer", referer)
+                }
+            }
             val success = HttpFetchUtils.downloadBinaryFile(
                 fileUrl = photoUrl,
                 destinationFile = destFile,
-                headers = mapOf(
-                    "User-Agent" to DESKTOP_USER_AGENT,
-                    "Referer" to "https://www.pinterest.com/",
-                    "Accept" to "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-                )
+                headers = headers
             ) { pct ->
                 updateProgressNotification(title, pct, "$statusPrefix: $pct%")
             }

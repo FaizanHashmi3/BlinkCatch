@@ -2,144 +2,176 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FYEZ AI — 1-Tap Media Downloader</title>
-  <meta name="description" content="FYEZ AI — 1-Tap Media Downloader for YouTube, Instagram, Pinterest, Reddit, Threads, LinkedIn, X, and TikTok.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FYEZ AI — AI Media Downloader</title>
+  <meta name="description" content="FYEZ AI is an AI-style media downloader for YouTube, Instagram, Pinterest, TikTok, Reddit, Threads, LinkedIn, X, and Facebook.">
+  <meta name="theme-color" content="#0B0B0C">
   <link rel="icon" type="image/png" href="logo.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top App Bar (matches MainActivity TopAppBar) -->
-    <header class="top-app-bar">
-      <div class="brand-group">
-        <img src="logo.png" alt="FYEZ AI" class="brand-logo">
-        <span class="brand-name">FYEZ AI</span>
-      </div>
-      <a
-        href="https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk"
-        download="FyezAI.apk"
-        class="btn-download-app"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
+    <header class="top-bar">
+      <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="17" x2="20" y2="17"/>
         </svg>
-        Download App
-      </a>
+      </button>
+
+      <button type="button" class="brand-btn" id="brandBtn" aria-label="FYEZ AI menu">
+        <span class="brand-name">FYEZ AI</span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+
+      <button type="button" class="avatar-btn" id="avatarBtn" aria-label="Open menu">
+        <img src="logo.png" alt="" width="30" height="30">
+      </button>
     </header>
 
-    <!-- Main Content Area -->
-    <main class="app-content">
-      <!-- Tab 0: Downloader -->
-      <section id="tabDownloader" class="tab-panel active">
-        <!-- Gradient Hero Card -->
-        <div class="hero-card">
-          <div class="hero-card-title-row">
-            <svg class="bolt-icon" width="24" height="24" viewBox="0 0 24 24" fill="#FACC15" aria-hidden="true">
-              <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
+    <main class="chat-area" id="chatArea">
+      <div class="ambient-glow" aria-hidden="true"></div>
+
+      <section class="hero" id="heroState" aria-label="Welcome">
+        <div class="hero-inner">
+          <h1 class="hero-hello">Hello.</h1>
+          <h2 class="hero-title">I can help you<br>download anything.</h2>
+          <p class="hero-sub">Paste a link from YouTube, Instagram, Pinterest, TikTok, Reddit, X and more.</p>
+          <p class="hero-hint">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <path d="M12 1.8c.4 4.7 1.9 7.3 3.6 9 1.7 1.7 4.3 3.2 9 3.6-4.7.4-7.3 1.9-9 3.6-1.7 1.7-3.2 4.3-3.6 9-.4-4.7-1.9-7.3-3.6-9-1.7-1.7-4.3-3.2-9-3.6 4.7-.4 7.3-1.9 9-3.6 1.7-1.7 3.2-4.3 3.6-9z"/>
             </svg>
-            <h1 class="hero-card-title">1-Tap Media Downloader</h1>
-          </div>
-          <p class="hero-card-subtitle">
-            YouTube, Instagram, Pinterest (video &amp; photo), Reddit, Threads, LinkedIn, X, TikTok &amp; more.
+            Videos, photos and audio — just paste a link.
           </p>
         </div>
-
-        <!-- Download by Link -->
-        <div class="section-block">
-          <h2 class="section-heading">Download by Link</h2>
-          <input
-            id="urlInput"
-            type="url"
-            class="outlined-input"
-            placeholder="Paste video, Pinterest, Reddit, Threads, or LinkedIn URL..."
-            autocomplete="off"
-          >
-
-          <div class="chip-row">
-            <button type="button" class="filter-chip selected" data-mode="video">
-              <span class="chip-check" aria-hidden="true">✓</span>
-              <span>🎬 Video (MP4)</span>
-            </button>
-            <button type="button" class="filter-chip" data-mode="audio">
-              <span class="chip-check" aria-hidden="true"></span>
-              <span>🎵 Audio Only (MP3)</span>
-            </button>
-          </div>
-
-          <button type="button" id="actionDownloadBtn" class="primary-button">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span id="actionDownloadText">Download Video</span>
-          </button>
-        </div>
-
-        <!-- How Instant Share Works Card -->
-        <div class="guide-card">
-          <div class="guide-header">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="18" cy="5" r="3"/>
-              <circle cx="6" cy="12" r="3"/>
-              <circle cx="18" cy="19" r="3"/>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-            </svg>
-            <h3 class="guide-title">How Instant Share Works:</h3>
-          </div>
-          <ol class="guide-steps">
-            <li>Open YouTube, Instagram, Pinterest, Reddit, Threads, LinkedIn, or X.</li>
-            <li>Tap 'Share' on any video/reel/post.</li>
-            <li>Choose 'FYEZ AI' from the share sheet.</li>
-            <li>Pick Video or MP3, and it downloads directly in the background!</li>
-          </ol>
+        <div class="hero-sparkles" aria-hidden="true">
+          <span class="sparkle sparkle-lg"></span>
+          <span class="sparkle sparkle-sm"></span>
         </div>
       </section>
 
-      <!-- Tab 1: Downloads -->
-      <section id="tabDownloads" class="tab-panel">
-        <div class="empty-state">
-          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="empty-icon" aria-hidden="true">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-          </svg>
-          <h2 class="empty-title">No Downloads Yet</h2>
-          <p class="empty-desc">
-            Videos and MP3s you download via Instant Share or URL will appear right here in the Android app.
-          </p>
-        </div>
-      </section>
+      <section class="messages" id="messages" aria-live="polite" aria-label="Conversation"></section>
     </main>
 
-    <!-- Bottom Navigation Bar (matches Material 3 NavigationBar) -->
-    <nav class="bottom-nav" aria-label="App Navigation">
-      <button type="button" class="nav-item active" data-tab="downloader">
-        <span class="nav-indicator">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-        </span>
-        <span class="nav-label">Downloader</span>
-      </button>
+    <footer class="composer-wrap">
+      <div class="composer" id="composer">
+        <div class="plus-wrap">
+          <button type="button" class="plus-btn" id="plusBtn" aria-label="More options" aria-expanded="false" aria-controls="plusMenu">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+          <div class="plus-menu" id="plusMenu" role="menu" hidden>
+            <button type="button" class="menu-option" data-action="paste" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Paste from clipboard
+            </button>
+            <button type="button" class="menu-option" data-action="how" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              How it works
+            </button>
+            <button type="button" class="menu-option" data-action="platforms" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              Supported platforms
+            </button>
+            <button type="button" class="menu-option" data-action="clear" role="menuitem" id="clearChatBtn" hidden>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              Clear conversation
+            </button>
+          </div>
+        </div>
 
-      <button type="button" class="nav-item" data-tab="downloads">
-        <span class="nav-indicator">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        <textarea id="promptInput" rows="1" placeholder="Tell me what you need or paste a link..." aria-label="Paste a link" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+
+        <button type="button" class="send-btn" id="sendBtn" aria-label="Send link" disabled>
+          <svg class="send-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="19" x2="12" y2="5"/>
+            <polyline points="5 12 12 5 19 12"/>
           </svg>
-        </span>
-        <span class="nav-label">Downloads</span>
+          <span class="send-spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <p class="composer-note">
+        <span>FYEZ AI fetches only content you have the right to save.</span>
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true">
+          <path d="M12 1.8c.4 4.7 1.9 7.3 3.6 9 1.7 1.7 4.3 3.2 9 3.6-4.7.4-7.3 1.9-9 3.6-1.7 1.7-3.2 4.3-3.6 9-.4-4.7-1.9-7.3-3.6-9-1.7-1.7-4.3-3.2-9-3.6 4.7-.4 7.3-1.9 9-3.6 1.7-1.7 3.2-4.3 3.6-9z"/>
+        </svg>
+      </p>
+    </footer>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="Main menu" aria-hidden="true">
+    <div class="drawer-head">
+      <img src="logo.png" alt="" width="46" height="46">
+      <div>
+        <strong>FYEZ AI</strong>
+        <span>AI media downloader</span>
+      </div>
+    </div>
+
+    <nav class="drawer-nav">
+      <button type="button" class="drawer-item" data-drawer="new">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="8" x2="12" y2="14"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
+        New chat
       </button>
+      <button type="button" class="drawer-item" data-drawer="downloads">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        Downloads
+      </button>
+      <div class="drawer-divider"></div>
+      <button type="button" class="drawer-item" data-drawer="how">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        How it works
+      </button>
+      <button type="button" class="drawer-item" data-drawer="platforms">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        Supported platforms
+      </button>
+      <a class="drawer-item" href="https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk" download="FyezAI.apk">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Get Android app
+      </a>
     </nav>
 
-    <!-- Toast / Snackbar -->
-    <div id="appToast" class="app-toast" role="status" aria-live="polite"></div>
-  </div>
+    <div class="drawer-foot">
+      <span>FYEZ AI v1.0.0</span>
+      <p>Only download content you have the right to save.</p>
+    </div>
+  </aside>
+
+  <section class="pane" id="downloadsPane" aria-label="Downloads" hidden>
+    <header class="pane-bar">
+      <button type="button" class="icon-btn" id="paneBackBtn" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <h2>Downloads</h2>
+      <button type="button" class="icon-btn" id="paneRefreshBtn" aria-label="Refresh downloads">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+    </header>
+    <div class="pane-body" id="downloadsBody">
+      <div class="empty-state">
+        <span class="empty-icon">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </span>
+        <h2>No downloads yet</h2>
+        <p>Downloads run in the FYEZ AI Android app. Install it, then paste your link there to save videos, photos, and MP3s.</p>
+        <a class="gold-btn" href="https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk" download="FyezAI.apk">Get the Android app</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="appToast" class="app-toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Please enable JavaScript to use the FYEZ AI chat.</div>
+  </noscript>
 
   <script src="app.js"></script>
 </body>
