@@ -182,7 +182,8 @@ class MainActivity : ComponentActivity() {
                     onOpenDownloads = {
                         refreshFiles()
                         showDownloads = true
-                    }
+                    },
+                    onGetApp = { openReleasePage(context) }
                 )
             }
         }

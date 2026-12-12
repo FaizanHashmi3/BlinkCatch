@@ -99,7 +99,8 @@ fun ChatScreen(
     viewModel: ChatViewModel,
     onMenuClick: () -> Unit,
     onProfileClick: () -> Unit,
-    onOpenDownloads: () -> Unit
+    onOpenDownloads: () -> Unit,
+    onGetApp: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
@@ -118,7 +119,8 @@ fun ChatScreen(
     ) {
         ChatTopBar(
             onMenuClick = onMenuClick,
-            onProfileClick = onProfileClick
+            onProfileClick = onProfileClick,
+            onGetApp = onGetApp
         )
 
         Box(
@@ -187,7 +189,8 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     onMenuClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onProfileClick: () -> Unit,
+    onGetApp: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -196,61 +199,91 @@ private fun ChatTopBar(
             .height(64.dp)
             .padding(horizontal = 10.dp)
     ) {
-        IconButton(
-            onClick = onMenuClick,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(44.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Menu,
-                contentDescription = "Open menu",
-                tint = ChatColors.TextPrimary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
         Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .clickable(onClick = onProfileClick)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "FYEZ AI",
-                color = ChatColors.TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                tint = ChatColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = "Open menu",
+                    tint = ChatColors.TextPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(ChatColors.SurfaceElevated)
-                .border(1.dp, ChatColors.Gold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                .clickable(onClick = onProfileClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_faizit_logo),
-                contentDescription = "FYEZ AI",
-                tint = Color.Unspecified,
-                modifier = Modifier
-                    .fillMaxSize(0.78f)
-                    .clip(RoundedCornerShape(9.dp))
-            )
+            Row(
+                modifier = Modifier.clickable(onClick = onProfileClick)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "FYEZ AI",
+                    color = ChatColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = ChatColors.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChatColors.SurfaceElevated)
+                        .border(1.dp, ChatColors.Gold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onProfileClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_faizit_logo),
+                        contentDescription = "FYEZ AI",
+                        tint = Color.Unspecified,
+                        modifier = Modifier
+                            .fillMaxSize(0.78f)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChatColors.GoldGradient)
+                        .clickable(onClick = onGetApp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Get App",
+                            color = Color.Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }
