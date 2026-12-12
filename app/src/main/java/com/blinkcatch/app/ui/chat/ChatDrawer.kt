@@ -67,7 +67,7 @@ fun ChatDrawer(
                         .background(ChatColors.SurfaceElevated)
                         .border(
                             width = 1.dp,
-                            color = ChatColors.Gold.copy(alpha = 0.45f),
+                            color = ChatColors.Primary.copy(alpha = 0.45f),
                             shape = RoundedCornerShape(14.dp)
                         ),
                     contentAlignment = Alignment.Center
@@ -84,7 +84,7 @@ fun ChatDrawer(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "FYEZ AI",
+                        text = "Lanv AI",
                         color = ChatColors.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -134,7 +134,7 @@ fun ChatDrawer(
                     if (isUpdatingEngine) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
-                            color = ChatColors.Gold,
+                            color = ChatColors.Primary,
                             strokeWidth = 2.dp
                         )
                     }
@@ -153,7 +153,7 @@ fun ChatDrawer(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "FYEZ AI v1.0.0",
+                text = "Lanv AI v1.0.0",
                 color = ChatColors.TextMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold

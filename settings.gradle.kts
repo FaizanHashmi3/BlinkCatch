@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FYEZ AI"
+rootProject.name = "Lanv AI"
 include(":app")

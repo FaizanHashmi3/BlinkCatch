@@ -228,7 +228,7 @@
       return { kind: 'invalid', title: 'That link is too long', message: 'Please send a shorter public link (under 2,000 characters).' };
     }
     if (/^(javascript|data|file|content|intent|mailto|tel|blob|ftp):/i.test(text)) {
-      return { kind: 'invalid', title: 'Unsupported link', message: 'FYEZ AI only works with public http:// or https:// links.' };
+      return { kind: 'invalid', title: 'Unsupported link', message: 'Lanv AI only works with public http:// or https:// links.' };
     }
 
     var candidate = text;
@@ -248,7 +248,7 @@
     }
 
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return { kind: 'invalid', title: 'Unsupported link', message: 'FYEZ AI only works with public http:// or https:// links.' };
+      return { kind: 'invalid', title: 'Unsupported link', message: 'Lanv AI only works with public http:// or https:// links.' };
     }
     if (url.username || url.password) {
       return { kind: 'invalid', title: 'That link isn\'t safe', message: 'Links with embedded usernames or passwords aren\'t supported.' };
@@ -260,7 +260,7 @@
     }
     if (/^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test(host) ||
         /(?:^|\.)(local|internal|localhost|lan|home|corp)$/i.test(host)) {
-      return { kind: 'invalid', title: 'Local links aren\'t supported', message: 'FYEZ AI only downloads from public websites. Use a public link instead.' };
+      return { kind: 'invalid', title: 'Local links aren\'t supported', message: 'Lanv AI only downloads from public websites. Use a public link instead.' };
     }
 
     var blocked = blockedPlatform(host, url.pathname || '');
@@ -268,7 +268,7 @@
       return {
         kind: 'blocked',
         title: 'Unauthorized platform',
-        message: blocked + ' protects its content with DRM or a paid login, so FYEZ AI can\'t download from it. Try a public link from YouTube, Instagram, Pinterest, TikTok, Reddit, X, Facebook, Threads, or LinkedIn.'
+        message: blocked + ' protects its content with DRM or a paid login, so Lanv AI can\'t download from it. Try a public link from YouTube, Instagram, Pinterest, TikTok, Reddit, X, Facebook, Threads, or LinkedIn.'
       };
     }
 
@@ -305,7 +305,7 @@
     if (check.isDirectImage) {
       return 'The original image will be downloaded at full resolution in the Android app.';
     }
-    return 'Web preview only — the download runs in the FYEZ AI Android app.';
+    return 'Web preview only — the download runs in the Lanv AI Android app.';
   }
 
   function buttonLabel(option) {
@@ -412,15 +412,15 @@
     var quality = option.id === 'photo' ? 'original photo' :
       option.id === 'audio' ? 'MP3' : option.label;
     var text = copied
-      ? 'Your ' + quality + ' link is copied. Downloads run in the FYEZ AI Android app — install it, then paste the link to save this file.'
-      : 'Downloads run in the FYEZ AI Android app. Install it, then paste this link to save your ' + quality + '.';
+      ? 'Your ' + quality + ' link is copied. Downloads run in the Lanv AI Android app — install it, then paste the link to save this file.'
+      : 'Downloads run in the Lanv AI Android app. Install it, then paste this link to save your ' + quality + '.';
 
     var row = assistantRow(
       '<div class="notice-card">' +
         '<div class="card-title">' + ICONS.success + '<span>Link ready</span></div>' +
         '<div class="card-body">' + escapeHtml(text) + '</div>' +
         '<div class="notice-actions">' +
-          '<a class="gold-btn" style="margin-top:0;padding:9px 14px;font-size:12.5px" href="' + APK_URL + '" download="FyezAI.apk">Get the Android app</a>' +
+          '<a class="gold-btn" style="margin-top:0;padding:9px 14px;font-size:12.5px" href="' + APK_URL + '" download="LanvAI.apk">Get the Android app</a>' +
           '<button type="button" class="link-btn" data-copy-link>Copy link</button>' +
         '</div>' +
       '</div>'
@@ -430,7 +430,7 @@
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         copyText(check.url).then(function () {
-          showToast('Link copied — paste it in the FYEZ AI app');
+          showToast('Link copied — paste it in the Lanv AI app');
         }).catch(function () {
           showToast('Could not copy the link');
         });
@@ -583,8 +583,8 @@
     if (action === 'how') {
       closeDrawer();
       addInfoCard(
-        'How FYEZ AI works',
-        '1. Paste a public link in the chat.\n2. I detect the platform and show the available qualities.\n3. Pick a quality and tap Download.\n4. The file is saved in the Android app to Downloads/FYEZ AI.\n\nTip: You can also share a link to FYEZ AI from any app.'
+        'How Lanv AI works',
+        '1. Paste a public link in the chat.\n2. I detect the platform and show the available qualities.\n3. Pick a quality and tap Download.\n4. The file is saved in the Android app to Downloads/Lanv AI.\n\nTip: You can also share a link to Lanv AI from any app.'
       );
       return;
     }
@@ -656,7 +656,7 @@
       if (action === 'paste') pasteFromClipboard();
       else if (action === 'how') {
         closePlusMenu();
-        addInfoCard('How FYEZ AI works', '1. Paste a public link.\n2. Pick a quality.\n3. Tap Download.\n\nThe file is saved by the Android app to Downloads/FYEZ AI.');
+        addInfoCard('How Lanv AI works', '1. Paste a public link.\n2. Pick a quality.\n3. Tap Download.\n\nThe file is saved by the Android app to Downloads/Lanv AI.');
       } else if (action === 'platforms') {
         closePlusMenu();
         addInfoCard('Supported platforms', 'YouTube, Instagram, Pinterest, TikTok, Reddit, Threads, LinkedIn, X, Facebook, Vimeo, Dailymotion, SoundCloud and most public sites.\n\nDRM platforms like Netflix and Disney+ are not supported.');

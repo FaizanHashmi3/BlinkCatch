@@ -111,7 +111,7 @@ fun DownloadsPane(
             ) {
                 item {
                     Text(
-                        text = "SAVED TO DOWNLOADS/FYEZ AI",
+                        text = "SAVED TO DOWNLOADS/Lanv AI",
                         color = ChatColors.TextMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -180,7 +180,7 @@ private fun EmptyDownloads(onStart: () -> Unit) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(ChatColors.GoldGradient)
+                    .background(ChatColors.PrimaryGradient)
                     .clickable(onClick = onStart)
                     .padding(horizontal = 22.dp, vertical = 13.dp)
             ) {
@@ -221,7 +221,7 @@ private fun DownloadRow(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(ChatColors.Gold.copy(alpha = 0.12f)),
+                .background(ChatColors.Primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -231,7 +231,7 @@ private fun DownloadRow(
                     else -> Icons.Default.VideoLibrary
                 },
                 contentDescription = null,
-                tint = ChatColors.Gold,
+                tint = ChatColors.Primary,
                 modifier = Modifier.size(22.dp)
             )
         }

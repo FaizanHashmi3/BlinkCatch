@@ -197,12 +197,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         append(
             ChatMessage.AssistantInfo(
                 id = newId(),
-                title = "How FYEZ AI works",
+                title = "How Lanv AI works",
                 body = "1. Paste a public link in the chat.\n" +
                     "2. I detect the platform and show the available qualities.\n" +
                     "3. Pick a quality and tap Download.\n" +
-                    "4. The file is saved to Downloads/FYEZ AI and appears in your gallery or music app.\n\n" +
-                    "Tip: You can also share a link to FYEZ AI from any app."
+                    "4. The file is saved to Downloads/Lanv AI and appears in your gallery or music app.\n\n" +
+                    "Tip: You can also share a link to Lanv AI from any app."
             )
         )
     }
@@ -403,7 +403,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         message: ChatMessage.AssistantOptions,
         option: ChatOption
     ): String {
-        val savedTo = "Downloads/FYEZ AI"
+        val savedTo = "Downloads/Lanv AI"
         return when {
             option.isPhoto && message.photoCount > 1 ->
                 "Downloading ${message.photoCount} photos in the background. They'll appear in your gallery and in $savedTo."

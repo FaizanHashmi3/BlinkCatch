@@ -103,7 +103,7 @@ object UrlExtractor {
     /**
      * Produces a filesystem-safe basename capped to [maxLength] characters.
      */
-    fun sanitizeFileName(rawTitle: String, fallback: String = "FYEZ_AI_Media", maxLength: Int = 80): String {
+    fun sanitizeFileName(rawTitle: String, fallback: String = "LANV_AI_Media", maxLength: Int = 80): String {
         val cleaned = rawTitle
             .replace(Regex("""[\\/:*?"<>|\r\n\t]+"""), " ")
             .replace(Regex("""[^\p{L}\p{N}._ -]"""), "")

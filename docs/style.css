@@ -1,17 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --bg: #0B0B0C;
+  --bg: #0A0A0C;
   --surface: #141416;
   --surface-elevated: #1B1B1E;
   --border: #2A2A2E;
   --text: #F4F4F5;
   --text-secondary: #A1A1A8;
   --text-muted: #77777F;
-  --gold: #F0C56B;
-  --gold-light: #FBE3A6;
-  --gold-deep: #C9963D;
-  --gold-gradient: linear-gradient(135deg, #FBE3A6 0%, #F0C56B 45%, #C9963D 100%);
+  --gold: #00A3FF;
+  --gold-light: #00D2FF;
+  --gold-deep: #007ACC;
+  --gold-gradient: linear-gradient(135deg, #00D2FF 0%, #00A3FF 45%, #007ACC 100%);
   --error: #FF7B7B;
   --error-bg: #261517;
   --success: #7BDDA0;

@@ -1,6 +1,6 @@
-# ⚡ FYEZ AI - Ultra-Fast 1-Tap Media Downloader for Android
+# ⚡ Lanv AI - Ultra-Fast 1-Tap Media Downloader for Android
 
-**FYEZ AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Pinterest (videos & photos), Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
+**Lanv AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Pinterest (videos & photos), Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
 
 Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) • [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03) • `mdfaizanhashmi3@gmail.com`).
 
@@ -10,7 +10,7 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 
 1. **Native Share Sheet Integration (`ACTION_SEND`)**:
    - Tap "Share" on any video or pin in Instagram, YouTube, Pinterest, X, or TikTok.
-   - Select **FYEZ AI**.
+   - Select **Lanv AI**.
    - A lightweight, transparent bottom sheet appears directly over the video player.
 
 2. **Multi-Resolution & Format Extractor**:
@@ -19,7 +19,7 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 
 3. **Background Foreground Download Service**:
    - Runs in the background with persistent notification progress (Speed & ETA).
-   - Once finished, files are indexed into **Gallery / Google Photos / Downloads / FYEZ AI** via Android `MediaScannerConnection`.
+   - Once finished, files are indexed into **Gallery / Google Photos / Downloads / Lanv AI** via Android `MediaScannerConnection`.
 
 4. **Zero Server Footprint (On-Device Extraction Engine)**:
    - Uses `youtubedl-android` (modern `yt-dlp` wrapper) with bundled FFmpeg.
@@ -35,17 +35,18 @@ Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/
 1. Push this repository to GitHub under `FaizanHashmi3/BlinkCatch`:
    ```bash
    git add .
-   git commit -m "feat: FaizIt release"
+   git commit -m "feat: Lanv AI release"
    git push -u origin main
    ```
 
 2. Go to your GitHub repository -> Click on the **Actions** tab.
-3. The **"Build FaizIt APK"** workflow runs automatically.
-4. Once completed, download **`FaizIt-arm64-APK`** from Artifacts (or [Releases](https://github.com/FaizanHashmi3/BlinkCatch/releases)) and install it on your device!
+3. The **"Build Lanv AI APK"** workflow runs automatically.
+4. Once completed, download **`LanvAI-arm64-APK`** from Artifacts (or [Releases](https://github.com/FaizanHashmi3/BlinkCatch/releases)) and install it on your device!
 
 ---
 
 ## 🌐 Official Marketing Website
+
 The official marketing website and live simulator is located in `/docs` (or `/website`) and ready for GitHub Pages hosting.
 - **Creator**: Faizan Hashmi
 - **LinkedIn**: [faizan-hashmi03](https://www.linkedin.com/in/faizan-hashmi03)

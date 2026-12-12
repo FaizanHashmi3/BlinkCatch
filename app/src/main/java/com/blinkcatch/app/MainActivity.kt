@@ -34,7 +34,7 @@ import com.blinkcatch.app.ui.chat.ChatDrawer
 import com.blinkcatch.app.ui.chat.ChatScreen
 import com.blinkcatch.app.ui.chat.ChatViewModel
 import com.blinkcatch.app.ui.chat.DownloadsPane
-import com.blinkcatch.app.ui.theme.BlinkCatchTheme
+import com.blinkcatch.app.ui.theme.LanvAITheme
 import com.blinkcatch.app.utils.DownloadFileManager
 import com.blinkcatch.app.utils.DownloadedMediaItem
 import com.yausername.youtubedl_android.YoutubeDL
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            BlinkCatchTheme(darkTheme = true, dynamicColor = false) {
+            LanvAITheme(darkTheme = true, dynamicColor = false) {
                 MainAppScreen()
             }
         }

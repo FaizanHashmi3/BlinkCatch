@@ -137,7 +137,7 @@ fun ChatScreen(
                         .align(Alignment.BottomEnd)
                         .padding(end = 30.dp, bottom = 18.dp)
                         .size(26.dp),
-                    color = ChatColors.Gold.copy(alpha = 0.22f)
+                    color = ChatColors.Primary.copy(alpha = 0.22f)
                 )
                 Sparkle(
                     modifier = Modifier
@@ -222,7 +222,7 @@ private fun ChatTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "FYEZ AI",
+                    text = "Lanv AI",
                     color = ChatColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -246,13 +246,13 @@ private fun ChatTopBar(
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(ChatColors.SurfaceElevated)
-                        .border(1.dp, ChatColors.Gold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .border(1.dp, ChatColors.Primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .clickable(onClick = onProfileClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_faizit_logo),
-                        contentDescription = "FYEZ AI",
+                        contentDescription = "Lanv AI",
                         tint = Color.Unspecified,
                         modifier = Modifier
                             .fillMaxSize(0.78f)
@@ -263,7 +263,7 @@ private fun ChatTopBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ChatColors.GoldGradient)
+                        .background(ChatColors.PrimaryGradient)
                         .clickable(onClick = onGetApp)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -293,7 +293,7 @@ private fun AmbientGlow() {
     Canvas(modifier = Modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(ChatColors.Gold.copy(alpha = 0.055f), Color.Transparent),
+                colors = listOf(ChatColors.Primary.copy(alpha = 0.055f), Color.Transparent),
                 center = Offset(size.width * 0.82f, size.height * 0.08f),
                 radius = size.maxDimension * 0.72f
             )
@@ -314,7 +314,7 @@ private fun EmptyHero() {
         Text(
             text = "Hello.",
             style = TextStyle(
-                brush = ChatColors.GoldGradient,
+                brush = ChatColors.PrimaryGradient,
                 fontSize = if (compact) 38.sp else 44.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-1.5).sp
@@ -341,7 +341,7 @@ private fun EmptyHero() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Sparkle(modifier = Modifier.size(14.dp), color = ChatColors.Gold.copy(alpha = 0.65f))
+            Sparkle(modifier = Modifier.size(14.dp), color = ChatColors.Primary.copy(alpha = 0.65f))
             Text(
                 text = "Videos, photos and audio — just paste a link.",
                 color = ChatColors.TextMuted,
@@ -439,7 +439,7 @@ private fun ChatAvatar(size: Dp) {
             .background(ChatColors.SurfaceElevated)
             .border(
                 width = 1.dp,
-                color = ChatColors.Gold.copy(alpha = 0.35f),
+                color = ChatColors.Primary.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(size * 0.28f)
             ),
         contentAlignment = Alignment.Center
@@ -496,7 +496,7 @@ private fun ThinkingDot(index: Int) {
         modifier = Modifier
             .size(4.dp)
             .clip(CircleShape)
-            .background(ChatColors.Gold.copy(alpha = alpha))
+            .background(ChatColors.Primary.copy(alpha = alpha))
     )
 }
 
@@ -519,11 +519,11 @@ private fun ShimmerText(
     val widthPx = with(LocalDensity.current) { 180.dp.toPx() }
     val brush = Brush.linearGradient(
         colors = listOf(
-            ChatColors.GoldDeep.copy(alpha = 0.45f),
-            ChatColors.Gold,
-            ChatColors.GoldLight,
-            ChatColors.Gold,
-            ChatColors.GoldDeep.copy(alpha = 0.45f)
+            ChatColors.Primary.copy(alpha = 0.45f),
+            ChatColors.Primary,
+            ChatColors.Secondary,
+            ChatColors.Primary,
+            ChatColors.Primary.copy(alpha = 0.45f)
         ),
         start = Offset(-widthPx * 3f + progress * widthPx * 8f, 0f),
         end = Offset(progress * widthPx * 8f, 0f)
@@ -610,7 +610,7 @@ private fun AssistantInfoCard(message: ChatMessage.AssistantInfo) {
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = null,
-                    tint = ChatColors.Gold,
+                    tint = ChatColors.Primary,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -676,7 +676,7 @@ private fun AssistantNoticeCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "View downloads",
-                    color = ChatColors.Gold,
+                    color = ChatColors.Primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
@@ -778,7 +778,7 @@ private fun PreviewCard(message: ChatMessage.AssistantOptions) {
                 Icon(
                     imageVector = Icons.Default.VideoLibrary,
                     contentDescription = null,
-                    tint = ChatColors.Gold,
+                    tint = ChatColors.Primary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -806,12 +806,12 @@ private fun PreviewCard(message: ChatMessage.AssistantOptions) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(5.dp))
-                        .background(ChatColors.Gold.copy(alpha = 0.14f))
+                        .background(ChatColors.Primary.copy(alpha = 0.14f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = message.platform,
-                        color = ChatColors.Gold,
+                        color = ChatColors.Primary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -837,11 +837,11 @@ private fun OptionRow(
     onClick: () -> Unit
 ) {
     val borderColor by animateColorAsState(
-        targetValue = if (selected) ChatColors.Gold.copy(alpha = 0.85f) else ChatColors.Border,
+        targetValue = if (selected) ChatColors.Primary.copy(alpha = 0.85f) else ChatColors.Border,
         label = "option-border"
     )
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) ChatColors.Gold.copy(alpha = 0.08f) else ChatColors.Surface,
+        targetValue = if (selected) ChatColors.Primary.copy(alpha = 0.08f) else ChatColors.Surface,
         label = "option-background"
     )
     val shape = RoundedCornerShape(13.dp)
@@ -861,7 +861,7 @@ private fun OptionRow(
                 .size(30.dp)
                 .clip(CircleShape)
                 .background(
-                    if (selected) ChatColors.Gold.copy(alpha = 0.16f)
+                    if (selected) ChatColors.Primary.copy(alpha = 0.16f)
                     else Color.White.copy(alpha = 0.04f)
                 ),
             contentAlignment = Alignment.Center
@@ -869,7 +869,7 @@ private fun OptionRow(
             Icon(
                 imageVector = optionIcon(option),
                 contentDescription = null,
-                tint = if (selected) ChatColors.Gold else ChatColors.TextMuted,
+                tint = if (selected) ChatColors.Primary else ChatColors.TextMuted,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -894,7 +894,7 @@ private fun OptionRow(
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = "Selected",
-                tint = ChatColors.Gold,
+                tint = ChatColors.Primary,
                 modifier = Modifier.size(18.dp)
             )
         } else {
@@ -926,7 +926,7 @@ private fun DownloadButton(
             .fillMaxWidth()
             .height(48.dp)
             .clip(shape)
-            .background(ChatColors.GoldGradient)
+            .background(ChatColors.PrimaryGradient)
             .clickable(enabled = !starting) { onDownload(message.id) },
         contentAlignment = Alignment.Center
     ) {
@@ -1115,7 +1115,7 @@ private fun Composer(
                     fontSize = 15.sp,
                     lineHeight = 21.sp
                 ),
-                cursorBrush = SolidColor(ChatColors.Gold),
+                cursorBrush = SolidColor(ChatColors.Primary),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Send,
@@ -1149,7 +1149,7 @@ private fun Composer(
                     .size(46.dp)
                     .clip(CircleShape)
                     .background(
-                        if (canSend) ChatColors.GoldGradient
+                        if (canSend) ChatColors.PrimaryGradient
                         else SolidColor(Color(0xFF2A2A2C))
                     )
                     .clickable(enabled = canSend) {
@@ -1161,7 +1161,7 @@ private fun Composer(
                 if (isBusy) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
-                        color = ChatColors.Gold,
+                        color = ChatColors.Primary,
                         strokeWidth = 2.dp
                     )
                 } else {
@@ -1182,7 +1182,7 @@ private fun Composer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "FYEZ AI fetches only content you have the right to save.",
+                text = "Lanv AI fetches only content you have the right to save.",
                 color = ChatColors.TextMuted.copy(alpha = 0.9f),
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center
@@ -1190,7 +1190,7 @@ private fun Composer(
             Spacer(modifier = Modifier.width(5.dp))
             Sparkle(
                 modifier = Modifier.size(11.dp),
-                color = ChatColors.Gold.copy(alpha = 0.55f)
+                color = ChatColors.Primary.copy(alpha = 0.55f)
             )
         }
     }

@@ -28,7 +28,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BlinkCatch"
+        android:theme="@style/Theme.LanvAI"
         android:usesCleartextTraffic="true"
         tools:targetApi="34">
 
@@ -37,7 +37,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BlinkCatch">
+            android:theme="@style/Theme.LanvAI">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -50,7 +50,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:theme="@style/Theme.BlinkCatch.TransparentOverlay">
+            android:theme="@style/Theme.LanvAI.TransparentOverlay">
             <intent-filter android:label="@string/action_share_title">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

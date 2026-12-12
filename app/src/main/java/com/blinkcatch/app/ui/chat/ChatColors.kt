@@ -4,21 +4,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 object ChatColors {
-    val Background = Color(0xFF0B0B0C)
-    val Surface = Color(0xFF141416)
-    val SurfaceElevated = Color(0xFF1B1B1E)
+    val Background = Color(0xFF0A0A0C)
+    val Surface = Color(0xFF121214)
+    val SurfaceElevated = Color(0xFF1A1A1E)
     val Border = Color(0xFF2A2A2E)
-    val TextPrimary = Color(0xFFF4F4F5)
+    val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFFA1A1A8)
     val TextMuted = Color(0xFF77777F)
-    val Gold = Color(0xFFF0C56B)
-    val GoldLight = Color(0xFFFBE3A6)
-    val GoldDeep = Color(0xFFC9963D)
+    val Primary = Color(0xFF00A3FF)
+    val Secondary = Color(0xFF00D2FF)
     val Error = Color(0xFFFF7B7B)
     val ErrorBackground = Color(0xFF261517)
     val Success = Color(0xFF7BDDA0)
 
-    val GoldGradient = Brush.linearGradient(
-        colors = listOf(GoldLight, Gold, GoldDeep)
+    val PrimaryGradient = Brush.linearGradient(
+        colors = listOf(Secondary, Primary, Color(0xFF007ACC))
     )
 }

@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import com.blinkcatch.app.model.VideoMetadata
 import com.blinkcatch.app.service.DownloadService
 import com.blinkcatch.app.ui.components.QuickDownloadSheet
-import com.blinkcatch.app.ui.theme.BlinkCatchTheme
+import com.blinkcatch.app.ui.theme.LanvAITheme
 import com.blinkcatch.app.utils.LinkedInExtractor
 import com.blinkcatch.app.utils.PinterestExtractor
 import com.blinkcatch.app.utils.RedditExtractor
@@ -43,7 +43,7 @@ class ShareActivity : ComponentActivity() {
         val platform = UrlExtractor.getPlatformName(targetUrl)
 
         setContent {
-            BlinkCatchTheme {
+            LanvAITheme {
                 var isLoading by remember { mutableStateOf(true) }
                 var metadata by remember { mutableStateOf<VideoMetadata?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }

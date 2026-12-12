@@ -83,7 +83,7 @@ object ChatLinkInspector {
         if (UNSUPPORTED_SCHEME.any { lower.startsWith(it) }) {
             return LinkCheck.Invalid(
                 title = "Unsupported link",
-                message = "FYEZ AI only works with public http:// or https:// links."
+                message = "Lanv AI only works with public http:// or https:// links."
             )
         }
 
@@ -112,7 +112,7 @@ object ChatLinkInspector {
         if (scheme != "http" && scheme != "https") {
             return LinkCheck.Invalid(
                 title = "Unsupported link",
-                message = "FYEZ AI only works with public http:// or https:// links."
+                message = "Lanv AI only works with public http:// or https:// links."
             )
         }
         if (!uri.userInfo.isNullOrBlank()) {
@@ -132,7 +132,7 @@ object ChatLinkInspector {
         if (PRIVATE_HOST.matches(host) || LOCAL_DOMAIN.containsMatchIn(host)) {
             return LinkCheck.Invalid(
                 title = "Local links aren't supported",
-                message = "FYEZ AI only downloads from public websites. Use a public link instead."
+                message = "Lanv AI only downloads from public websites. Use a public link instead."
             )
         }
 
@@ -140,7 +140,7 @@ object ChatLinkInspector {
         blockedPlatform(host, path)?.let { platform ->
             return LinkCheck.Blocked(
                 platform = platform,
-                message = "$platform protects its content with DRM or a paid login, so FYEZ AI can't download from it. $DRM_MESSAGE_TAIL"
+                message = "$platform protects its content with DRM or a paid login, so Lanv AI can't download from it. $DRM_MESSAGE_TAIL"
             )
         }
 
