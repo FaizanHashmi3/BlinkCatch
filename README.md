@@ -28,15 +28,18 @@ Built by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) �
 - On **desktop / iPhone**, *Download* opens [cobalt.tools](https://cobalt.tools) (free, open-source) with the link prefilled, and the download starts there. Threads/LinkedIn need the app.
 - Direct image links download right in the browser.
 
-## Deploying the website (Netlify)
+## Website hosting (GitHub Pages)
 
-1. Netlify → *Add new site* → import this repo. Leave the build command empty; publish directory `docs` (already set in `netlify.toml`).
-2. Buy your domain and add it in Netlify → *Domain management*.
-3. Run once, then commit and push:
+Live at **https://faizanhashmi3.github.io/BlinkCatch/**, served from the `docs/` folder of `main`.
+Every push to `main` redeploys it automatically. The old Netlify address forwards here.
+
+To use your own domain:
+1. Repo → Settings → Pages → *Custom domain* → enter it, then add the DNS records GitHub shows you at your domain provider.
+2. Run once, then commit and push:
    ```bash
    node scripts/set-domain.js https://your-domain.com
    ```
-   This fills in the canonical URL, social-share image, sitemap and robots.txt.
+   This fills in the canonical URL, social-share image, sitemap, robots.txt and 404 links.
 
 After editing anything in `docs/`, run `node scripts/sync-website.js` (CI fails if you forget).
 
