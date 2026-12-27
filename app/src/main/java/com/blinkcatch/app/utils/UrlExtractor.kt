@@ -96,6 +96,9 @@ object UrlExtractor {
             isThreadsUrl(url) -> "Threads"
             isLinkedInUrl(url) -> "LinkedIn"
             isPinterestUrl(url) -> "Pinterest"
+            hostMatches(host, "vimeo.com") -> "Vimeo"
+            hostMatches(host, "soundcloud.com") -> "SoundCloud"
+            hostMatches(host, "dailymotion.com") || host == "dai.ly" -> "Dailymotion"
             else -> "Web Video"
         }
     }

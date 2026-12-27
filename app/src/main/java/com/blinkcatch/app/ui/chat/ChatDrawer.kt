@@ -47,7 +47,8 @@ fun ChatDrawer(
     onHowItWorks: () -> Unit,
     onSupportedPlatforms: () -> Unit,
     onUpdateEngine: () -> Unit,
-    onGetApp: () -> Unit
+    onCheckForUpdates: () -> Unit,
+    versionName: String
 ) {
     ModalDrawerSheet(
         modifier = Modifier.width(312.dp),
@@ -73,7 +74,7 @@ fun ChatDrawer(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_faizit_logo),
+                        painter = painterResource(id = R.drawable.ic_lanv_logo),
                         contentDescription = null,
                         tint = Color.Unspecified,
                         modifier = Modifier
@@ -127,7 +128,7 @@ fun ChatDrawer(
             )
             DrawerItem(
                 icon = Icons.Default.SystemUpdate,
-                label = if (isUpdatingEngine) "Updating engine…" else "Update engine",
+                label = if (isUpdatingEngine) "Updating download engine…" else "Update download engine",
                 onClick = onUpdateEngine,
                 enabled = !isUpdatingEngine,
                 trailing = {
@@ -147,13 +148,13 @@ fun ChatDrawer(
 
             DrawerItem(
                 icon = Icons.Default.Download,
-                label = "Get Android app",
-                onClick = onGetApp
+                label = "Check for app updates",
+                onClick = onCheckForUpdates
             )
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Lanv AI v1.0.0",
+                text = "Lanv AI v$versionName",
                 color = ChatColors.TextMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold

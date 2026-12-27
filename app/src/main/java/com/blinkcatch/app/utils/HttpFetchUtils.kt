@@ -111,8 +111,10 @@ object HttpFetchUtils {
         fileUrl: String,
         destinationFile: File,
         headers: Map<String, String> = emptyMap(),
+        isCancelled: () -> Boolean = { false },
         onProgress: (Int) -> Unit
     ): Boolean {
+        val partFile = File(destinationFile.parentFile, destinationFile.name + ".part")
         var currentUrl = fileUrl
         repeat(6) {
             var connection: HttpURLConnection? = null
@@ -139,9 +141,10 @@ object HttpFetchUtils {
                 var lastPct = -1
 
                 connection.inputStream.use { input ->
-                    FileOutputStream(destinationFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(32 * 1024)
                         while (true) {
+                            if (isCancelled()) throw InterruptedException("cancelled")
                             val read = input.read(buffer)
                             if (read == -1) break
                             output.write(buffer, 0, read)
@@ -157,11 +160,14 @@ object HttpFetchUtils {
                         output.flush()
                     }
                 }
-                return destinationFile.exists() && destinationFile.length() > 0L
-            } catch (_: Exception) {
-                if (destinationFile.exists()) {
-                    destinationFile.delete()
+                if (partFile.length() <= 0L || (totalBytes > 0 && partFile.length() < totalBytes)) {
+                    partFile.delete()
+                    return false
                 }
+                destinationFile.delete()
+                return partFile.renameTo(destinationFile)
+            } catch (_: Exception) {
+                partFile.delete()
                 return false
             } finally {
                 connection?.disconnect()

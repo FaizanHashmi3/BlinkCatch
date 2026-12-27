@@ -5,72 +5,77 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.util.Log
+import com.blinkcatch.app.service.EngineLock
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class BlinkCatchApp : Application() {
 
     companion object {
-        const val CHANNEL_ID = "faizit_downloads_v1"
-        private const val TAG = "FaizItApp"
+        /** Finished / failed downloads. */
+        const val CHANNEL_ID = "lanv_downloads"
+        /** Ongoing progress — low importance so it never buzzes. */
+        const val CHANNEL_PROGRESS_ID = "lanv_download_progress"
+        private const val TAG = "LanvAI"
+
+        private val initDeferred = CompletableDeferred<Boolean>()
+        private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Suspends until yt-dlp and FFmpeg are ready. Returns false if setup failed. */
+        suspend fun ensureInitialized(context: android.content.Context): Boolean {
+            if (!initDeferred.isCompleted) start(context.applicationContext)
+            return initDeferred.await()
+        }
 
         @Volatile
-        private var initDeferred = CompletableDeferred<Boolean>()
+        private var started = false
 
-        /**
-         * Suspends until YoutubeDL and FFmpeg have completed initial setup.
-         * Safe to call from Activities or Services on cold start.
-         */
-        suspend fun ensureInitialized(context: android.content.Context): Boolean {
-            return initDeferred.await()
+        @Synchronized
+        private fun start(context: android.content.Context) {
+            if (started) return
+            started = true
+            appScope.launch {
+                try {
+                    YoutubeDL.getInstance().init(context)
+                    FFmpeg.getInstance().init(context)
+                    initDeferred.complete(true)
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Failed to initialize the download engine: ${e.message}", e)
+                    initDeferred.complete(false)
+                    return@launch
+                }
+                EngineLock.updateIfDue(context)
+            }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
-        initDeferred = CompletableDeferred()
-
-        // Asynchronously initialize YoutubeDL & FFmpeg so app starts in milliseconds
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                YoutubeDL.getInstance().init(applicationContext)
-                FFmpeg.getInstance().init(applicationContext)
-                Log.d(TAG, "YoutubeDL & FFmpeg initialized successfully")
-                initDeferred.complete(true)
-
-                // Auto-update YoutubeDL engine to latest upstream version on background start
-                try {
-                    val updateStatus = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                    Log.d(TAG, "YoutubeDL engine updated: $updateStatus")
-                } catch (updateEx: Exception) {
-                    Log.w(TAG, "YoutubeDL auto-update on start skipped: ${updateEx.message}")
-                }
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to initialize YoutubeDL: ${e.message}", e)
-                initDeferred.complete(false)
-            }
-        }
+        createNotificationChannels()
+        start(applicationContext)
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = getString(R.string.channel_download_name)
-            val descriptionText = getString(R.string.channel_download_desc)
-            val importance = NotificationManager.IMPORTANCE_DEFAULT
-            val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
-                description = descriptionText
-                setShowBadge(true)
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.channel_download_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = getString(R.string.channel_download_desc)
                 enableVibration(false)
             }
-            val notificationManager: NotificationManager =
-                getSystemService(NotificationManager::class.java)
-            notificationManager.createNotificationChannel(channel)
-        }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_PROGRESS_ID, getString(R.string.channel_progress_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = getString(R.string.channel_progress_desc)
+                setShowBadge(false)
+            }
+        )
+        // Remove the channel left over from older builds.
+        manager.deleteNotificationChannel("faizit_downloads_v1")
     }
 }

@@ -76,7 +76,8 @@ sealed class ChatMessage {
         val downloadState: ChatDownloadState,
         val resolvedUrl: String,
         val directUrl: String?,
-        val downloadTitle: String
+        val downloadTitle: String,
+        val jobId: String? = null
     ) : ChatMessage()
 }
 
@@ -93,9 +94,39 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private var inspectionJob: Job? = null
     private var inspectionGeneration = 0
+    private var preferredOptionId: String? = null
 
     fun setInput(value: String) {
         _state.update { it.copy(input = value.take(4096)) }
+    }
+
+    /** A link handed over from the website or another app; [quality] pre-selects an option. */
+    fun openExternalLink(url: String, quality: String?) {
+        if (_state.value.isBusy) {
+            inspectionGeneration++
+            inspectionJob?.cancel()
+            _state.update { current ->
+                current.copy(isBusy = false, messages = current.messages.filterNot { it is ChatMessage.Thinking })
+            }
+        }
+        preferredOptionId = quality
+        _state.update { it.copy(input = url) }
+        send()
+    }
+
+    /** Lets the user try again after a failed or cancelled download. */
+    fun resetDownload(messageId: String) {
+        _state.update { current ->
+            current.copy(
+                messages = current.messages.map { message ->
+                    if (message is ChatMessage.AssistantOptions && message.id == messageId) {
+                        message.copy(downloadState = ChatDownloadState.IDLE, jobId = null)
+                    } else {
+                        message
+                    }
+                }
+            )
+        }
     }
 
     fun send() {
@@ -115,10 +146,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         when (val check = ChatLinkInspector.inspect(raw)) {
             is LinkCheck.Invalid -> {
+                preferredOptionId = null
                 appendUser(raw)
                 appendError(check.title, check.message)
             }
             is LinkCheck.Blocked -> {
+                preferredOptionId = null
                 appendUser(raw)
                 appendError("Unauthorized platform", check.message)
             }
@@ -160,28 +193,31 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         setDownloadState(messageId, ChatDownloadState.STARTING)
 
         try {
-            DownloadService.startDownload(
+            val jobId = DownloadService.startDownload(
                 context = getApplication<Application>(),
                 url = message.resolvedUrl,
                 formatSpec = option.formatSpec,
                 title = message.downloadTitle,
                 isAudio = option.isAudioOnly,
-                directUrl = message.directUrl
+                // A pre-resolved photo URL is wrong for a video download (and vice versa).
+                directUrl = message.directUrl?.takeIf { option.isPhoto == message.isPhoto }
             )
-            setDownloadState(messageId, ChatDownloadState.STARTED)
-            append(
-                ChatMessage.AssistantNotice(
-                    id = newId(),
-                    text = downloadConfirmation(message, option),
-                    showDownloads = true
+            _state.update { current ->
+                current.copy(
+                    messages = current.messages.map {
+                        if (it is ChatMessage.AssistantOptions && it.id == messageId) {
+                            it.copy(downloadState = ChatDownloadState.STARTED, jobId = jobId)
+                        } else {
+                            it
+                        }
+                    }
                 )
-            )
+            }
         } catch (e: Exception) {
             setDownloadState(messageId, ChatDownloadState.IDLE)
             appendError(
                 title = "Couldn't start the download",
-                message = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Please try again in a moment."
+                message = "Android blocked the download from starting. Keep Lanv AI open and try again."
             )
         }
     }
@@ -270,9 +306,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         var directUrl: String? = null
         var isPhoto = check.isDirectImage
         var photoCount = if (isPhoto) 1 else 0
-        var title: String? = null
-        var subtitle: String? = null
-        var thumbnailUrl: String? = null
+        val title: String?
+        val subtitle: String?
+        val thumbnailUrl: String?
         var note: String? = null
         var pinTypeUnknown = false
 
@@ -328,6 +364,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             pinTypeUnknown -> videoOptions() + photoOption(0)
             else -> videoOptions()
         }
+        val preferred = preferredOptionId?.takeIf { id -> options.any { it.id == id } }
+        preferredOptionId = null
 
         ChatMessage.AssistantOptions(
             id = newId(),
@@ -340,7 +378,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isPhoto = isPhoto,
             photoCount = photoCount,
             options = options,
-            selectedOptionId = options.first().id,
+            selectedOptionId = preferred ?: options.first().id,
             downloadState = ChatDownloadState.IDLE,
             resolvedUrl = resolvedUrl,
             directUrl = directUrl,
@@ -349,9 +387,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun fetchPreview(url: String): OpenGraphPreview? {
+        // Official oEmbed endpoints are fast and reliable; scraped HTML is the fallback.
+        fetchOEmbed(url)?.let { return it }
         val result = HttpFetchUtils.fetchText(url, BROWSER_HEADERS) ?: return null
         if (result.statusCode !in 200..299 || result.body.isBlank()) return null
-        return OpenGraphParser.parse(result.body, result.finalUrl)
+        return OpenGraphParser.parse(result.body, result.finalUrl).takeIf { it.title != null || it.imageUrl != null }
+    }
+
+    private fun fetchOEmbed(url: String): OpenGraphPreview? {
+        val host = UrlExtractor.extractHost(url)
+        val encoded = java.net.URLEncoder.encode(url, "UTF-8")
+        val endpoint = when {
+            host == "youtu.be" || host.endsWith("youtube.com") -> "https://www.youtube.com/oembed?format=json&url=$encoded"
+            host.endsWith("vimeo.com") -> "https://vimeo.com/api/oembed.json?url=$encoded"
+            host.endsWith("tiktok.com") -> "https://www.tiktok.com/oembed?url=$encoded"
+            host.endsWith("soundcloud.com") -> "https://soundcloud.com/oembed?format=json&url=$encoded"
+            else -> return null
+        }
+        return runCatching {
+            val result = HttpFetchUtils.fetchText(endpoint, BROWSER_HEADERS) ?: return null
+            if (result.statusCode !in 200..299) return null
+            val json = org.json.JSONObject(result.body)
+            val title = json.optString("title").trim().takeIf { it.isNotBlank() } ?: return null
+            OpenGraphPreview(
+                title = title,
+                description = null,
+                imageUrl = json.optString("thumbnail_url").takeIf { it.startsWith("http") },
+                siteName = json.optString("author_name").takeIf { it.isNotBlank() }
+                    ?: json.optString("provider_name").takeIf { it.isNotBlank() }
+            )
+        }.getOrNull()
     }
 
     private fun videoOptions(): List<ChatOption> {
@@ -396,23 +461,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isPhoto && platform == "Pinterest" -> "Pinterest Photo"
             isPhoto -> "Image"
             else -> displayTitle
-        }
-    }
-
-    private fun downloadConfirmation(
-        message: ChatMessage.AssistantOptions,
-        option: ChatOption
-    ): String {
-        val savedTo = "Downloads/Lanv AI"
-        return when {
-            option.isPhoto && message.photoCount > 1 ->
-                "Downloading ${message.photoCount} photos in the background. They'll appear in your gallery and in $savedTo."
-            option.isPhoto ->
-                "Downloading the original photo in the background. It'll appear in your gallery and in $savedTo."
-            option.isAudioOnly ->
-                "Downloading the MP3 in the background. We'll notify you when it's saved to $savedTo."
-            else ->
-                "Downloading ${option.label} in the background. We'll notify you when it's saved to $savedTo."
         }
     }
 

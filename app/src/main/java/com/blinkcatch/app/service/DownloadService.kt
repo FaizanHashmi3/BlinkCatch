@@ -1,5 +1,6 @@
 package com.blinkcatch.app.service
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -7,13 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Build
-import android.os.Environment
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.blinkcatch.app.BlinkCatchApp
 import com.blinkcatch.app.MainActivity
 import com.blinkcatch.app.R
+import com.blinkcatch.app.utils.DownloadErrors
+import com.blinkcatch.app.utils.DownloadFileManager
 import com.blinkcatch.app.utils.HttpFetchUtils
 import com.blinkcatch.app.utils.LinkedInExtractor
 import com.blinkcatch.app.utils.PinterestExtractor
@@ -24,26 +28,42 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.UUID
 
+/**
+ * Foreground service that downloads one job at a time (queued in order). Every job works inside
+ * its own hidden temp folder, so the finished file is identified exactly and moved into
+ * Downloads/Lanv AI only once it's complete.
+ */
 class DownloadService : Service() {
 
     companion object {
+        const val ACTION_DOWNLOAD = "com.blinkcatch.app.action.DOWNLOAD"
+        const val ACTION_CANCEL = "com.blinkcatch.app.action.CANCEL"
+
+        const val EXTRA_JOB_ID = "extra_job_id"
         const val EXTRA_URL = "extra_video_url"
         const val EXTRA_FORMAT = "extra_video_format"
         const val EXTRA_TITLE = "extra_video_title"
         const val EXTRA_IS_AUDIO = "extra_is_audio"
         const val EXTRA_DIRECT_URL = "extra_direct_url"
 
+        const val PHOTO_FORMAT = "photo"
+
         private const val PROGRESS_NOTIFICATION_ID = 1001
         private const val TAG = "DownloadService"
         private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val TEMP_DIR = ".lanv_tmp"
 
+        /** Queues a download and returns its job id (used by the UI to follow progress). */
         fun startDownload(
             context: Context,
             url: String,
@@ -51,27 +71,65 @@ class DownloadService : Service() {
             title: String? = null,
             isAudio: Boolean = false,
             directUrl: String? = null
-        ) {
+        ): String {
+            val jobId = UUID.randomUUID().toString()
+            val safeTitle = title?.takeIf { it.isNotBlank() } ?: "Media"
+            DownloadTracker.queued(jobId, safeTitle)
             val intent = Intent(context, DownloadService::class.java).apply {
+                action = ACTION_DOWNLOAD
+                putExtra(EXTRA_JOB_ID, jobId)
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_FORMAT, formatSpec)
-                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_TITLE, safeTitle)
                 putExtra(EXTRA_IS_AUDIO, isAudio)
-                if (!directUrl.isNullOrBlank()) {
-                    putExtra(EXTRA_DIRECT_URL, directUrl)
-                }
+                if (!directUrl.isNullOrBlank()) putExtra(EXTRA_DIRECT_URL, directUrl)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                DownloadTracker.failed(jobId, safeTitle, "Couldn't start the download. Open Lanv AI and try again.")
+                throw e
             }
+            return jobId
+        }
+
+        fun cancel(context: Context, jobId: String) {
+            val title = DownloadTracker.get(jobId)?.title ?: "Media"
+            DownloadTracker.cancelled(jobId, title)
+            YoutubeDL.getInstance().destroyProcessById(jobId)
+            val intent = Intent(context, DownloadService::class.java).apply {
+                action = ACTION_CANCEL
+                putExtra(EXTRA_JOB_ID, jobId)
+            }
+            runCatching { context.startService(intent) }
         }
     }
 
-    private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
+    private class Job(
+        val id: String,
+        val url: String,
+        val format: String,
+        var title: String,
+        val isAudio: Boolean,
+        val directUrl: String?
+    ) {
+        val isPhoto: Boolean get() = format == PHOTO_FORMAT
+        lateinit var workDir: File
+        var lastError: String? = null
+    }
+
+    private class CancelledException : RuntimeException("cancelled")
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queue = Mutex()
     private lateinit var notificationManager: NotificationManager
-    private val activeDownloads = AtomicInteger(0)
+
+    // Only touched on the main thread (onStartCommand + finishJob), so no extra locking needed.
+    private var pendingJobs = 0
+    private var lastStartId = 0
+
+    @Volatile
+    private var currentJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -79,855 +137,551 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val url = intent?.getStringExtra(EXTRA_URL)
-        val format = intent?.getStringExtra(EXTRA_FORMAT) ?: "best"
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Media"
-        val isAudio = intent?.getBooleanExtra(EXTRA_IS_AUDIO, false) ?: false
-        val directUrl = intent?.getStringExtra(EXTRA_DIRECT_URL)
+        lastStartId = startId
 
-        if (url.isNullOrBlank()) {
-            if (activeDownloads.get() <= 0) {
-                stopSelf()
+        if (intent?.action == ACTION_CANCEL) {
+            val jobId = intent.getStringExtra(EXTRA_JOB_ID)
+            if (jobId != null) {
+                DownloadTracker.cancelled(jobId, DownloadTracker.get(jobId)?.title ?: "Media")
+                YoutubeDL.getInstance().destroyProcessById(jobId)
             }
+            if (pendingJobs == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        activeDownloads.incrementAndGet()
+        val url = intent?.getStringExtra(EXTRA_URL)
+        val jobId = intent?.getStringExtra(EXTRA_JOB_ID) ?: UUID.randomUUID().toString()
+        val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Media"
 
-        // Start Foreground immediately with high visibility notification
-        val initialNotification = buildProgressNotification(title, 0, "Starting download...")
-        startForeground(PROGRESS_NOTIFICATION_ID, initialNotification.build())
+        // A foreground service must call startForeground promptly, even for a bad request.
+        startInForeground(buildProgressNotification(jobId, title, -1, "Waiting to start…"))
+
+        if (url.isNullOrBlank()) {
+            DownloadTracker.failed(jobId, title, "No link was provided.")
+            if (pendingJobs == 0) stopEverything()
+            return START_NOT_STICKY
+        }
+
+        val job = Job(
+            id = jobId,
+            url = url,
+            format = intent.getStringExtra(EXTRA_FORMAT) ?: "best",
+            title = title,
+            isAudio = intent.getBooleanExtra(EXTRA_IS_AUDIO, false),
+            directUrl = intent.getStringExtra(EXTRA_DIRECT_URL)
+        )
+        if (DownloadTracker.get(jobId) == null) DownloadTracker.queued(jobId, title)
+        pendingJobs++
 
         serviceScope.launch {
             try {
-                BlinkCatchApp.ensureInitialized(applicationContext)
-                downloadMedia(url, format, title, isAudio, directUrl)
-            } finally {
-                if (activeDownloads.decrementAndGet() <= 0) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                    } else {
-                        stopForeground(true)
-                    }
-                    stopSelf()
+                queue.withLock {
+                    if (!DownloadTracker.isCancelled(job.id)) runJob(job)
                 }
+            } finally {
+                withContext(Dispatchers.Main) { finishJob() }
             }
         }
-
         return START_NOT_STICKY
     }
 
-    private fun downloadMedia(
-        url: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        directUrl: String? = null,
-        hasRetried: Boolean = false
-    ) {
-        val downloadFolder = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Lanv AI"
-        )
-        if (!downloadFolder.exists()) {
-            downloadFolder.mkdirs()
-        }
-
-        val isInstagram = UrlExtractor.isInstagramUrl(url)
-        val isReddit = UrlExtractor.isRedditUrl(url)
-        val isThreads = UrlExtractor.isThreadsUrl(url)
-        val isLinkedIn = UrlExtractor.isLinkedInUrl(url)
-        val isPinterest = UrlExtractor.isPinterestUrl(url)
-
-        // Direct image links (outside Pinterest) are saved as-is instead of going
-        // through yt-dlp, which has no extractor for a bare image URL.
-        if (!isPinterest && format == "photo" && isImageUrl(url)) {
-            if (downloadPinterestPhotos(listOf(url), title, downloadFolder, referer = null)) {
-                return
-            }
-            handleDownloadError(title, "Could not download this image.")
-            return
-        }
-
-        when {
-            isThreads -> downloadThreadsMedia(
-                originalUrl = url,
-                format = format,
-                title = title,
-                isAudio = isAudio,
-                preResolvedStreamUrl = directUrl,
-                downloadFolder = downloadFolder,
-                hasRetried = hasRetried
-            )
-            isReddit -> downloadRedditMedia(
-                originalUrl = url,
-                format = format,
-                title = title,
-                isAudio = isAudio,
-                preResolvedStreamUrl = directUrl,
-                downloadFolder = downloadFolder,
-                hasRetried = hasRetried
-            )
-            isLinkedIn -> downloadLinkedInMedia(
-                originalUrl = url,
-                format = format,
-                title = title,
-                isAudio = isAudio,
-                preResolvedStreamUrl = directUrl,
-                downloadFolder = downloadFolder,
-                hasRetried = hasRetried
-            )
-            isPinterest -> downloadPinterestMedia(
-                originalUrl = url,
-                format = format,
-                title = title,
-                isAudio = isAudio,
-                preResolvedStreamUrl = directUrl,
-                downloadFolder = downloadFolder,
-                hasRetried = hasRetried
-            )
-            else -> downloadStandardMedia(
-                url = url,
-                format = format,
-                title = title,
-                isAudio = isAudio,
-                useDesktopUserAgent = !isInstagram,
-                downloadFolder = downloadFolder,
-                hasRetried = hasRetried
-            )
+    private fun finishJob() {
+        pendingJobs--
+        if (pendingJobs <= 0) {
+            pendingJobs = 0
+            stopEverything()
         }
     }
 
-    private fun downloadThreadsMedia(
-        originalUrl: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        preResolvedStreamUrl: String?,
-        downloadFolder: File,
-        hasRetried: Boolean
-    ) {
-        val extracted = if (preResolvedStreamUrl.isNullOrBlank()) {
-            updateProgressNotification(title, 0, "Resolving Threads stream...")
-            ThreadsExtractor.extract(originalUrl)
-        } else {
-            null
-        }
-
-        val streamUrl = preResolvedStreamUrl ?: extracted?.videoUrl
-        val effectiveTitle = resolveDisplayTitle(title, extracted?.title, "Threads Media")
-
-        if (!streamUrl.isNullOrBlank()) {
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(effectiveTitle, "Threads_Video")
-            )
-            val outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s"
-            val existingFiles = snapshotFiles(downloadFolder)
-
-            try {
-                executeYoutubeDl(
-                    targetUrl = streamUrl,
-                    outputTemplate = outputTemplate,
-                    format = if (isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = true,
-                    referer = "https://www.threads.com/",
-                    notificationTitle = effectiveTitle
-                )
-                handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "YoutubeDL failed on resolved Threads stream, trying HTTP fallback: ${e.message}")
-                if (!isAudio) {
-                    val destFile = File(downloadFolder, "$baseName.mp4")
-                    val downloaded = HttpFetchUtils.downloadBinaryFile(
-                        fileUrl = streamUrl,
-                        destinationFile = destFile,
-                        headers = mapOf(
-                            "User-Agent" to DESKTOP_USER_AGENT,
-                            "Referer" to "https://www.threads.com/"
-                        )
-                    ) { pct ->
-                        updateProgressNotification(effectiveTitle, pct, "$pct%")
-                    }
-                    if (downloaded) {
-                        handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
-                        return
-                    }
-                }
-                handleDownloadError(effectiveTitle, e.message ?: "Failed to download Threads video")
-                return
-            }
-        }
-
-        // Fallback: try yt-dlp directly on the Threads URL (supports future OTA yt-dlp updates)
-        try {
-            val existingFiles = snapshotFiles(downloadFolder)
-            executeYoutubeDl(
-                targetUrl = originalUrl,
-                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
-                format = format,
-                isAudio = isAudio,
-                useDesktopUserAgent = false,
-                notificationTitle = effectiveTitle
-            )
-            handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-        } catch (e: Exception) {
-            Log.e(TAG, "Threads download failed: ${e.message}", e)
-            if (!hasRetried && tryUpdateEngine(effectiveTitle)) {
-                downloadMedia(originalUrl, format, effectiveTitle, isAudio, preResolvedStreamUrl, hasRetried = true)
-                return
-            }
-            handleDownloadError(
-                effectiveTitle,
-                "Could not extract video from Threads post (may be text/image-only or private)."
-            )
-        }
+    private fun stopEverything() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
-    private fun downloadRedditMedia(
-        originalUrl: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        preResolvedStreamUrl: String?,
-        downloadFolder: File,
-        hasRetried: Boolean
-    ) {
-        val canonicalUrl = RedditExtractor.resolveCanonicalUrl(originalUrl)
-        val existingFiles = snapshotFiles(downloadFolder)
-
-        // If ShareActivity already fell back to a direct Reddit stream URL, use it immediately
-        if (!preResolvedStreamUrl.isNullOrBlank()) {
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(title, "Reddit_Video")
-            )
-            val isAdaptive = preResolvedStreamUrl.contains(".m3u8", ignoreCase = true) ||
-                preResolvedStreamUrl.contains(".mpd", ignoreCase = true)
-            try {
-                executeYoutubeDl(
-                    targetUrl = preResolvedStreamUrl,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (isAdaptive || isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = false,
-                    notificationTitle = title
-                )
-                handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Direct Reddit stream download failed, retrying canonical URL: ${e.message}")
-            }
-        }
-
-        // Primary path: let yt-dlp's RedditIE handle the canonical URL without Chrome UA override
+    private fun startInForeground(notification: Notification) {
         try {
-            executeYoutubeDl(
-                targetUrl = canonicalUrl,
-                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
-                format = format,
-                isAudio = isAudio,
-                useDesktopUserAgent = false,
-                notificationTitle = title
-            )
-            handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-            return
-        } catch (primaryEx: Exception) {
-            Log.w(TAG, "yt-dlp Reddit primary extraction failed: ${primaryEx.message}")
-        }
-
-        // Secondary path: native Reddit JSON extractor -> direct v.redd.it HLS/DASH/MP4 via yt-dlp
-        updateProgressNotification(title, 0, "Trying Reddit JSON fallback...")
-        val extracted = RedditExtractor.extract(canonicalUrl)
-        val fallbackStream = extracted?.bestStreamUrl
-        if (extracted != null && !fallbackStream.isNullOrBlank()) {
-            val effectiveTitle = resolveDisplayTitle(title, extracted.title, "Reddit Media")
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(effectiveTitle, "Reddit_Video")
-            )
-            try {
-                executeYoutubeDl(
-                    targetUrl = fallbackStream,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (extracted.isAdaptivePlaylist || isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = false,
-                    notificationTitle = effectiveTitle
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    PROGRESS_NOTIFICATION_ID,
+                    notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
-                handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (fallbackEx: Exception) {
-                Log.e(TAG, "Reddit JSON fallback stream failed: ${fallbackEx.message}", fallbackEx)
-                if (!isAudio && !extracted.isAdaptivePlaylist && fallbackStream.contains(".mp4", ignoreCase = true)) {
-                    val destFile = File(downloadFolder, "$baseName.mp4")
-                    if (HttpFetchUtils.downloadBinaryFile(fallbackStream, destFile) { pct ->
-                            updateProgressNotification(effectiveTitle, pct, "$pct%")
-                        }) {
-                        handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
-                        return
-                    }
-                }
-            }
-        }
-
-        if (!hasRetried && tryUpdateEngine(title)) {
-            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
-            return
-        }
-
-        handleDownloadError(title, "Failed to extract Reddit media (post may be blocked, private, or image-only)")
-    }
-
-    private fun downloadLinkedInMedia(
-        originalUrl: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        preResolvedStreamUrl: String?,
-        downloadFolder: File,
-        hasRetried: Boolean
-    ) {
-        val canonicalUrl = LinkedInExtractor.resolveCanonicalUrl(originalUrl)
-        val existingFiles = snapshotFiles(downloadFolder)
-
-        if (!preResolvedStreamUrl.isNullOrBlank()) {
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(title, "LinkedIn_Video")
-            )
-            try {
-                executeYoutubeDl(
-                    targetUrl = preResolvedStreamUrl,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = true,
-                    referer = "https://www.linkedin.com/",
-                    notificationTitle = title
-                )
-                handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Direct LinkedIn stream download failed, retrying canonical URL: ${e.message}")
-            }
-        }
-
-        // Primary path: yt-dlp LinkedIn extractor
-        try {
-            executeYoutubeDl(
-                targetUrl = canonicalUrl,
-                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
-                format = format,
-                isAudio = isAudio,
-                useDesktopUserAgent = true,
-                notificationTitle = title
-            )
-            handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-            return
-        } catch (primaryEx: Exception) {
-            Log.w(TAG, "yt-dlp LinkedIn primary extraction failed: ${primaryEx.message}")
-        }
-
-        // Secondary path: public HTML data-sources / og:video fallback
-        updateProgressNotification(title, 0, "Trying LinkedIn HTML fallback...")
-        val extracted = LinkedInExtractor.extract(canonicalUrl)
-        if (extracted != null) {
-            val effectiveTitle = resolveDisplayTitle(title, extracted.title, "LinkedIn Media")
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(effectiveTitle, "LinkedIn_Video")
-            )
-            try {
-                executeYoutubeDl(
-                    targetUrl = extracted.videoUrl,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = true,
-                    referer = "https://www.linkedin.com/",
-                    notificationTitle = effectiveTitle
-                )
-                handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (fallbackEx: Exception) {
-                Log.w(TAG, "YoutubeDL failed on LinkedIn fallback stream: ${fallbackEx.message}")
-                if (!isAudio && !extracted.videoUrl.contains(".m3u8", ignoreCase = true)) {
-                    val destFile = File(downloadFolder, "$baseName.mp4")
-                    if (HttpFetchUtils.downloadBinaryFile(
-                            fileUrl = extracted.videoUrl,
-                            destinationFile = destFile,
-                            headers = mapOf(
-                                "User-Agent" to DESKTOP_USER_AGENT,
-                                "Referer" to "https://www.linkedin.com/"
-                            )
-                        ) { pct -> updateProgressNotification(effectiveTitle, pct, "$pct%") }
-                    ) {
-                        handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
-                        return
-                    }
-                }
-            }
-        }
-
-        if (!hasRetried && tryUpdateEngine(title)) {
-            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
-            return
-        }
-
-        handleDownloadError(title, "Failed to extract LinkedIn video (post may require login or contain no video)")
-    }
-
-    private fun downloadPinterestMedia(
-        originalUrl: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        preResolvedStreamUrl: String?,
-        downloadFolder: File,
-        hasRetried: Boolean
-    ) {
-        val canonicalUrl = PinterestExtractor.resolveCanonicalUrl(originalUrl)
-        val existingFiles = snapshotFiles(downloadFolder)
-
-        // If ShareActivity already resolved a direct pinimg stream or photo, use it immediately
-        if (!preResolvedStreamUrl.isNullOrBlank()) {
-            if (!isAudio && isImageUrl(preResolvedStreamUrl)) {
-                if (downloadPinterestPhotos(listOf(preResolvedStreamUrl), title, downloadFolder)) {
-                    return
-                }
-            }
-
-            val baseName = resolveUniqueBaseName(
-                downloadFolder,
-                UrlExtractor.sanitizeFileName(title, "Pinterest_Video")
-            )
-            val isAdaptive = preResolvedStreamUrl.contains(".m3u8", ignoreCase = true) ||
-                preResolvedStreamUrl.contains(".mpd", ignoreCase = true)
-            try {
-                executeYoutubeDl(
-                    targetUrl = preResolvedStreamUrl,
-                    outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                    format = if (isAdaptive || isAudio) format else "best",
-                    isAudio = isAudio,
-                    useDesktopUserAgent = true,
-                    referer = "https://www.pinterest.com/",
-                    notificationTitle = title
-                )
-                handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Direct Pinterest stream download failed, retrying canonical URL: ${e.message}")
-            }
-        }
-
-        // Primary path: yt-dlp Pinterest extractor on the canonical pin URL
-        try {
-            executeYoutubeDl(
-                targetUrl = canonicalUrl,
-                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
-                format = format,
-                isAudio = isAudio,
-                useDesktopUserAgent = true,
-                notificationTitle = title
-            )
-            handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-            return
-        } catch (primaryEx: Exception) {
-            Log.w(TAG, "yt-dlp Pinterest primary extraction failed: ${primaryEx.message}")
-        }
-
-        // Secondary path: JSON-LD / OpenGraph HTML fallback -> direct pinimg stream or photos
-        updateProgressNotification(title, 0, "Trying Pinterest HTML fallback...")
-        val extracted = PinterestExtractor.extract(canonicalUrl)
-        if (extracted != null) {
-            val effectiveTitle = resolveDisplayTitle(title, extracted.title, "Pinterest Media")
-            val fallbackVideoUrl = extracted.videoUrl
-
-            if (fallbackVideoUrl.isNullOrBlank()) {
-                if (!isAudio && downloadPinterestPhotos(extracted.imageUrls, effectiveTitle, downloadFolder)) {
-                    return
-                }
             } else {
-                val baseName = resolveUniqueBaseName(
-                    downloadFolder,
-                    UrlExtractor.sanitizeFileName(effectiveTitle, "Pinterest_Video")
-                )
-                val isAdaptive = fallbackVideoUrl.contains(".m3u8", ignoreCase = true) ||
-                    fallbackVideoUrl.contains(".mpd", ignoreCase = true)
+                startForeground(PROGRESS_NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground failed: ${e.message}", e)
+        }
+    }
 
-                try {
-                    executeYoutubeDl(
-                        targetUrl = fallbackVideoUrl,
-                        outputTemplate = "${downloadFolder.absolutePath}/$baseName.%(ext)s",
-                        format = if (isAdaptive || isAudio) format else "best",
-                        isAudio = isAudio,
-                        useDesktopUserAgent = true,
-                        referer = "https://www.pinterest.com/",
-                        notificationTitle = effectiveTitle
-                    )
-                    handleDownloadSuccess(effectiveTitle, detectNewFile(downloadFolder, existingFiles), isAudio)
-                    return
-                } catch (fallbackEx: Exception) {
-                    Log.w(TAG, "YoutubeDL failed on Pinterest fallback stream: ${fallbackEx.message}")
-                    if (!isAudio && !isAdaptive && fallbackVideoUrl.contains(".mp4", ignoreCase = true)) {
-                        val destFile = File(downloadFolder, "$baseName.mp4")
-                        if (HttpFetchUtils.downloadBinaryFile(
-                                fileUrl = fallbackVideoUrl,
-                                destinationFile = destFile,
-                                headers = mapOf(
-                                    "User-Agent" to DESKTOP_USER_AGENT,
-                                    "Referer" to "https://www.pinterest.com/"
-                                )
-                            ) { pct -> updateProgressNotification(effectiveTitle, pct, "$pct%") }
-                        ) {
-                            handleDownloadSuccess(effectiveTitle, destFile, isAudio = false)
-                            return
-                        }
-                    }
+    // ---------------------------------------------------------------------------------------
+    // Job lifecycle
+    // ---------------------------------------------------------------------------------------
+
+    private suspend fun runJob(job: Job) {
+        currentJob = job
+        progress(job, -1, "Preparing download…")
+
+        val outputFolder = DownloadFileManager.downloadFolder
+        val tempRoot = File(outputFolder, TEMP_DIR)
+        job.workDir = File(tempRoot, job.id)
+
+        try {
+            if (!job.workDir.mkdirs() && !job.workDir.isDirectory) {
+                throw IllegalStateException("permission denied: cannot create ${job.workDir}")
+            }
+            File(tempRoot, ".nomedia").takeIf { !it.exists() }?.let { runCatching { it.createNewFile() } }
+
+            if (!BlinkCatchApp.ensureInitialized(applicationContext)) {
+                throw IllegalStateException("The download engine failed to start. Restart Lanv AI and try again.")
+            }
+
+            var files = attempt(job)
+            if (files.isEmpty() && !DownloadTracker.isCancelled(job.id) && !job.isPhoto) {
+                progress(job, -1, "Updating download engine…")
+                if (EngineLock.updateAfterFailure(applicationContext)) {
+                    progress(job, -1, "Retrying…")
+                    files = attempt(job)
                 }
             }
-        }
 
-        if (!hasRetried && tryUpdateEngine(title)) {
-            downloadMedia(canonicalUrl, format, title, isAudio, directUrl = null, hasRetried = true)
-            return
-        }
+            if (DownloadTracker.isCancelled(job.id)) throw CancelledException()
+            if (files.isEmpty()) {
+                throw IllegalStateException(job.lastError ?: "Failed to extract media")
+            }
 
-        handleDownloadError(title, "Failed to extract Pinterest media (pin may be private or removed)")
+            val saved = files.mapNotNull { moveToDownloads(it, outputFolder, job) }
+            if (saved.isEmpty()) throw IllegalStateException("permission denied: could not save the file")
+
+            scanFiles(saved)
+            DownloadTracker.done(job.id, job.title, saved.map { it.absolutePath })
+            notifyComplete(job, saved)
+        } catch (e: CancelledException) {
+            DownloadTracker.cancelled(job.id, job.title)
+        } catch (e: YoutubeDL.CanceledException) {
+            DownloadTracker.cancelled(job.id, job.title)
+        } catch (e: Exception) {
+            if (DownloadTracker.isCancelled(job.id)) {
+                DownloadTracker.cancelled(job.id, job.title)
+            } else {
+                Log.e(TAG, "Job ${job.id} failed: ${e.message}", e)
+                val message = DownloadErrors.friendly(e.message ?: job.lastError, UrlExtractor.getPlatformName(job.url))
+                DownloadTracker.failed(job.id, job.title, message)
+                notifyFailed(job, message)
+            }
+        } finally {
+            currentJob = null
+            job.workDir.deleteRecursively()
+        }
     }
 
-    private fun isImageUrl(url: String): Boolean {
-        val path = url.substringBefore('?').substringBefore('#').lowercase()
-        return path.endsWith(".jpg") ||
-            path.endsWith(".jpeg") ||
-            path.endsWith(".png") ||
-            path.endsWith(".webp") ||
-            path.endsWith(".gif")
-    }
+    /** Runs the platform-specific strategies; returns finished files in the job's work folder. */
+    private fun attempt(job: Job): List<File> {
+        job.workDir.listFiles()?.forEach { it.deleteRecursively() }
+        val url = job.url
 
-    private fun imageExtension(url: String): String {
-        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        if (job.isPhoto && !UrlExtractor.isPinterestUrl(url) && isImageUrl(url)) {
+            return downloadPhotos(job, listOf(url), referer = null)
+        }
+
         return when {
-            path.endsWith(".png") -> "png"
-            path.endsWith(".webp") -> "webp"
-            path.endsWith(".gif") -> "gif"
-            else -> "jpg"
+            UrlExtractor.isThreadsUrl(url) -> threads(job)
+            UrlExtractor.isRedditUrl(url) -> reddit(job)
+            UrlExtractor.isLinkedInUrl(url) -> linkedIn(job)
+            UrlExtractor.isPinterestUrl(url) -> pinterest(job)
+            else -> ytdl(job, url)
         }
     }
 
-    private fun downloadPinterestPhotos(
-        photoUrls: List<String>,
-        title: String,
-        downloadFolder: File,
-        referer: String? = "https://www.pinterest.com/"
-    ): Boolean {
-        val uniqueUrls = photoUrls.distinct().filter { isImageUrl(it) }
-        if (uniqueUrls.isEmpty()) return false
+    // ---------------------------------------------------------------------------------------
+    // Platform strategies (each returns as soon as one path produces a file)
+    // ---------------------------------------------------------------------------------------
 
-        val baseName = UrlExtractor.sanitizeFileName(title, "Pinterest_Photo")
-        val savedFiles = mutableListOf<File>()
-
-        for ((index, photoUrl) in uniqueUrls.withIndex()) {
-            val suffix = if (uniqueUrls.size > 1) "_${index + 1}" else ""
-            val fileName = resolveUniqueBaseName(downloadFolder, "$baseName$suffix")
-            val destFile = File(downloadFolder, "$fileName.${imageExtension(photoUrl)}")
-            val statusPrefix = if (uniqueUrls.size > 1) {
-                "Photo ${index + 1}/${uniqueUrls.size}"
-            } else {
-                "Downloading photo"
-            }
-
-            updateProgressNotification(title, 0, "$statusPrefix...")
-            val headers = buildMap {
-                put("User-Agent", DESKTOP_USER_AGENT)
-                put("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                if (!referer.isNullOrBlank()) {
-                    put("Referer", referer)
-                }
-            }
-            val success = HttpFetchUtils.downloadBinaryFile(
-                fileUrl = photoUrl,
-                destinationFile = destFile,
-                headers = headers
-            ) { pct ->
-                updateProgressNotification(title, pct, "$statusPrefix: $pct%")
-            }
-
-            if (success) {
-                savedFiles.add(destFile)
-            } else {
-                destFile.delete()
-            }
+    private fun threads(job: Job): List<File> {
+        val referer = "https://www.threads.com/"
+        val stream = job.directUrl ?: run {
+            progress(job, -1, "Reading the Threads post…")
+            ThreadsExtractor.extract(job.url)?.also { adoptTitle(job, it.title) }?.videoUrl
         }
-
-        if (savedFiles.isEmpty()) return false
-
-        handlePhotoDownloadSuccess(title, savedFiles)
-        return true
+        if (!stream.isNullOrBlank()) {
+            ytdl(job, stream, referer = referer, browserUa = true, directStream = true).ifNotEmpty { return it }
+            if (!job.isAudio) httpVideo(job, stream, referer).ifNotEmpty { return it }
+        }
+        return ytdl(job, job.url)
     }
 
-    private fun handlePhotoDownloadSuccess(title: String, files: List<File>) {
-        MediaScannerConnection.scanFile(
-            applicationContext,
-            files.map { it.absolutePath }.toTypedArray(),
-            files.map { imageMimeType(it) }.toTypedArray()
-        ) { path, uri ->
-            Log.d(TAG, "MediaScanner registered: $path -> $uri")
+    private fun reddit(job: Job): List<File> {
+        val canonical = RedditExtractor.resolveCanonicalUrl(job.url)
+        job.directUrl?.let { direct ->
+            ytdl(job, direct, directStream = !isAdaptive(direct)).ifNotEmpty { return it }
         }
+        ytdl(job, canonical).ifNotEmpty { return it }
 
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        progress(job, -1, "Trying another way…")
+        val extracted = RedditExtractor.extract(canonical) ?: return emptyList()
+        adoptTitle(job, extracted.title)
+        val stream = extracted.bestStreamUrl ?: return emptyList()
+        ytdl(job, stream, directStream = !extracted.isAdaptivePlaylist).ifNotEmpty { return it }
+        if (!job.isAudio && !extracted.isAdaptivePlaylist) {
+            return httpVideo(job, stream, referer = null)
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val completionId = (System.currentTimeMillis() % 100000).toInt() + 2000
-        val completedNotification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle("Download Complete! ✅")
-            .setContentText(
-                if (files.size == 1) "🖼️ $title" else "🖼️ $title (${files.size} photos)"
-            )
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-
-        notificationManager.notify(completionId, completedNotification)
+        return emptyList()
     }
 
-    private fun imageMimeType(file: File): String {
-        return when (file.extension.lowercase()) {
-            "png" -> "image/png"
-            "webp" -> "image/webp"
-            "gif" -> "image/gif"
-            else -> "image/jpeg"
+    private fun linkedIn(job: Job): List<File> {
+        val referer = "https://www.linkedin.com/"
+        val canonical = LinkedInExtractor.resolveCanonicalUrl(job.url)
+        job.directUrl?.let { direct ->
+            ytdl(job, direct, referer = referer, browserUa = true, directStream = true).ifNotEmpty { return it }
         }
+        ytdl(job, canonical).ifNotEmpty { return it }
+
+        progress(job, -1, "Trying another way…")
+        val extracted = LinkedInExtractor.extract(canonical) ?: return emptyList()
+        adoptTitle(job, extracted.title)
+        ytdl(job, extracted.videoUrl, referer = referer, browserUa = true, directStream = true).ifNotEmpty { return it }
+        if (!job.isAudio && !isAdaptive(extracted.videoUrl)) {
+            return httpVideo(job, extracted.videoUrl, referer)
+        }
+        return emptyList()
     }
 
-    private fun downloadStandardMedia(
-        url: String,
-        format: String,
-        title: String,
-        isAudio: Boolean,
-        useDesktopUserAgent: Boolean,
-        downloadFolder: File,
-        hasRetried: Boolean
-    ) {
-        val existingFiles = snapshotFiles(downloadFolder)
-        try {
-            executeYoutubeDl(
-                targetUrl = url,
-                outputTemplate = "${downloadFolder.absolutePath}/%(title).80B.%(ext)s",
-                format = format,
-                isAudio = isAudio,
-                useDesktopUserAgent = useDesktopUserAgent,
-                notificationTitle = title
-            )
-            handleDownloadSuccess(title, detectNewFile(downloadFolder, existingFiles), isAudio)
-        } catch (e: Exception) {
-            Log.e(TAG, "Download failed: ${e.message}", e)
-            if (!hasRetried && tryUpdateEngine(title)) {
-                downloadMedia(url, format, title, isAudio, directUrl = null, hasRetried = true)
-                return
+    private fun pinterest(job: Job): List<File> {
+        val referer = "https://www.pinterest.com/"
+        val canonical = PinterestExtractor.resolveCanonicalUrl(job.url)
+
+        job.directUrl?.let { direct ->
+            if (!job.isAudio && isImageUrl(direct)) {
+                downloadPhotos(job, listOf(direct), referer).ifNotEmpty { return it }
+            } else if (!job.isPhoto) {
+                ytdl(job, direct, referer = referer, browserUa = true, directStream = !isAdaptive(direct))
+                    .ifNotEmpty { return it }
             }
-            handleDownloadError(title, e.message ?: "Failed to extract/download media")
         }
+
+        if (!job.isPhoto) {
+            ytdl(job, canonical).ifNotEmpty { return it }
+        }
+
+        progress(job, -1, "Reading the pin…")
+        val pin = PinterestExtractor.extract(canonical) ?: return emptyList()
+        adoptTitle(job, pin.title)
+        val video = pin.videoUrl
+        if (video.isNullOrBlank() || job.isPhoto) {
+            if (job.isAudio) {
+                job.lastError = "There's no video in this pin to extract audio from."
+                return emptyList()
+            }
+            if (pin.imageUrls.isEmpty()) {
+                job.lastError = "There's no photo in this pin. If it's a video, choose a video quality."
+                return emptyList()
+            }
+            return downloadPhotos(job, pin.imageUrls, referer)
+        }
+
+        ytdl(job, video, referer = referer, browserUa = true, directStream = !isAdaptive(video)).ifNotEmpty { return it }
+        if (!job.isAudio && !isAdaptive(video)) {
+            return httpVideo(job, video, referer)
+        }
+        return emptyList()
     }
 
-    private fun executeYoutubeDl(
+    // ---------------------------------------------------------------------------------------
+    // Engines
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Downloads [targetUrl] with yt-dlp into the job folder. [directStream] means the URL is
+     * already a single media file, so format filters are skipped.
+     */
+    private fun ytdl(
+        job: Job,
         targetUrl: String,
-        outputTemplate: String,
-        format: String,
-        isAudio: Boolean,
-        useDesktopUserAgent: Boolean,
         referer: String? = null,
-        notificationTitle: String
-    ) {
-        var lastProgress = -1
+        browserUa: Boolean = false,
+        directStream: Boolean = false
+    ): List<File> {
+        if (DownloadTracker.isCancelled(job.id)) return emptyList()
+        var lastProgress = Int.MIN_VALUE
+
+        // A direct CDN stream's "title" is just a hash, so name those files after the post instead.
+        val nameTemplate = if (directStream) {
+            UrlExtractor.sanitizeFileName(job.title, "LanvAI_Video").replace("%", "%%")
+        } else {
+            "%(title).70B"
+        }
         val request = YoutubeDLRequest(targetUrl).apply {
-            addOption("-o", outputTemplate)
-            addOption("--restrict-filenames")
+            addOption("-o", "${job.workDir.absolutePath}/$nameTemplate.%(ext)s")
             addOption("--no-playlist")
             addOption("--no-mtime")
+            addOption("--no-part")
             addOption("--no-check-certificates")
             addOption("--no-warnings")
             addOption("--no-update")
+            addOption("--retries", "3")
+            addOption("--fragment-retries", "3")
+            addOption("--socket-timeout", "30")
+            addOption("--concurrent-fragments", "4")
             addOption("--add-header", "Accept-Language: en-US,en;q=0.9")
+            if (browserUa) addOption("--user-agent", DESKTOP_USER_AGENT)
+            if (!referer.isNullOrBlank()) addOption("--referer", referer)
 
-            if (useDesktopUserAgent) {
-                addOption("--user-agent", DESKTOP_USER_AGENT)
-            }
-            if (!referer.isNullOrBlank()) {
-                addOption("--referer", referer)
-            }
-
-            if (isAudio) {
+            if (job.isAudio) {
+                addOption("-f", "bestaudio/best")
                 addOption("-x")
                 addOption("--audio-format", "mp3")
                 addOption("--audio-quality", "0")
             } else {
-                addOption("-f", if (format == "best") "best" else "$format/best")
+                val format = if (directStream || job.isPhoto || job.format == "best") "best" else "${job.format}/best"
+                addOption("-f", format)
+                // Prefer H.264 + AAC so files play in every gallery app and older phones.
+                addOption("-S", "res,vcodec:h264,acodec:m4a")
                 addOption("--merge-output-format", "mp4")
             }
         }
 
-        YoutubeDL.getInstance().execute(request) { progress, etaInSeconds, _ ->
-            val currentProgress = progress.toInt()
-            if (currentProgress != lastProgress && currentProgress in 0..100) {
-                lastProgress = currentProgress
-                val etaText = if (etaInSeconds > 0) " (ETA: ${etaInSeconds}s)" else ""
-                updateProgressNotification(notificationTitle, currentProgress, "$currentProgress%$etaText")
-            }
-        }
-    }
-
-    private fun tryUpdateEngine(title: String): Boolean {
         return try {
-            Log.i(TAG, "Extraction failed, auto-updating YoutubeDL engine and retrying...")
-            updateProgressNotification(title, 0, "Updating engine rules...")
-            YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-            true
-        } catch (updateEx: Exception) {
-            Log.e(TAG, "Auto-update retry failed: ${updateEx.message}")
-            false
-        }
-    }
-
-    private fun updateProgressNotification(title: String, progress: Int, statusText: String) {
-        val updated = buildProgressNotification(title, progress, statusText)
-        notificationManager.notify(PROGRESS_NOTIFICATION_ID, updated.build())
-    }
-
-    private fun snapshotFiles(folder: File): Set<String> {
-        return folder.listFiles()?.map { it.absolutePath }?.toSet() ?: emptySet()
-    }
-
-    private fun detectNewFile(folder: File, existingFiles: Set<String>): File? {
-        val newFiles = folder.listFiles()?.filter {
-            it.absolutePath !in existingFiles && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl")
-        } ?: emptyList()
-        return newFiles.firstOrNull() ?: folder.listFiles()?.maxByOrNull { it.lastModified() }
-    }
-
-    private fun resolveUniqueBaseName(folder: File, desiredBase: String): String {
-        val existingNames = folder.listFiles()?.map { it.nameWithoutExtension }?.toSet() ?: emptySet()
-        if (desiredBase !in existingNames) return desiredBase
-        return "${desiredBase}_${System.currentTimeMillis() % 100000}"
-    }
-
-    private fun resolveDisplayTitle(providedTitle: String, extractedTitle: String?, genericDefault: String): String {
-        val isGeneric = providedTitle.isBlank() ||
-            providedTitle == genericDefault ||
-            providedTitle == "Media" ||
-            providedTitle.endsWith(" Media")
-        return if (isGeneric && !extractedTitle.isNullOrBlank()) extractedTitle else providedTitle
-    }
-
-    private fun handleDownloadSuccess(title: String, file: File?, isAudio: Boolean) {
-        // Register file with Android MediaStore so it immediately appears in Gallery & Music players
-        file?.let { target ->
-            val extension = target.extension.lowercase()
-            val mimeType = when {
-                isAudio || extension == "mp3" -> "audio/mpeg"
-                extension == "jpg" || extension == "jpeg" -> "image/jpeg"
-                extension == "png" -> "image/png"
-                extension == "webp" -> "image/webp"
-                extension == "gif" -> "image/gif"
-                else -> "video/mp4"
-            }
-            MediaScannerConnection.scanFile(
-                applicationContext,
-                arrayOf(target.absolutePath),
-                arrayOf(mimeType)
-            ) { path, uri ->
-                Log.d(TAG, "MediaScanner registered: $path -> $uri")
-            }
-        }
-
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        // Completion notification with distinct ID so it NEVER disappears when service stops
-        val completionId = (System.currentTimeMillis() % 100000).toInt() + 2000
-        val isImageFile = file?.extension?.lowercase()?.let {
-            it in setOf("jpg", "jpeg", "png", "webp", "gif")
-        } ?: false
-        val completedNotification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle("Download Complete! ✅")
-            .setContentText(
-                when {
-                    isAudio -> "🎵 $title (Saved as MP3)"
-                    isImageFile -> "🖼️ $title"
-                    else -> "🎬 $title"
+            EngineLock.useEngine {
+                YoutubeDL.getInstance().execute(request, job.id) { pct, eta, _ ->
+                    val value = pct.toInt()
+                    if (value != lastProgress && value in 0..100) {
+                        lastProgress = value
+                        val etaText = if (eta > 0) " · ${formatEta(eta)} left" else ""
+                        progress(job, value, "$value%$etaText")
+                    }
                 }
-            )
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-
-        notificationManager.notify(completionId, completedNotification)
+            }
+            if (job.isAudio) progress(job, -1, "Converting to MP3…")
+            finishedFiles(job.workDir)
+        } catch (e: YoutubeDL.CanceledException) {
+            throw CancelledException()
+        } catch (e: Exception) {
+            if (DownloadTracker.isCancelled(job.id)) throw CancelledException()
+            Log.w(TAG, "yt-dlp failed for $targetUrl: ${e.message}")
+            job.lastError = e.message
+            job.workDir.listFiles()?.forEach { it.deleteRecursively() }
+            emptyList()
+        }
     }
 
-    private fun handleDownloadError(title: String, errorMsg: String) {
-        val errorId = (System.currentTimeMillis() % 100000).toInt() + 3000
-        val errorNotification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle("Download Failed ❌")
-            .setContentText("$title: $errorMsg")
-            .setAutoCancel(true)
-            .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-
-        notificationManager.notify(errorId, errorNotification)
+    private fun httpVideo(job: Job, streamUrl: String, referer: String?): List<File> {
+        val dest = File(job.workDir, UrlExtractor.sanitizeFileName(job.title, "LanvAI_Video") + ".mp4")
+        val ok = HttpFetchUtils.downloadBinaryFile(
+            fileUrl = streamUrl,
+            destinationFile = dest,
+            headers = buildMap {
+                put("User-Agent", DESKTOP_USER_AGENT)
+                if (referer != null) put("Referer", referer)
+            },
+            isCancelled = { DownloadTracker.isCancelled(job.id) }
+        ) { pct -> progress(job, pct, "$pct%") }
+        if (DownloadTracker.isCancelled(job.id)) throw CancelledException()
+        return if (ok) listOf(dest) else emptyList()
     }
 
-    private fun buildProgressNotification(
-        title: String,
-        progress: Int,
-        statusText: String
-    ): NotificationCompat.Builder {
-        val openAppIntent = Intent(this, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
+    private fun downloadPhotos(job: Job, urls: List<String>, referer: String?): List<File> {
+        val photos = urls.distinct().filter { isImageUrl(it) }
+        if (photos.isEmpty()) return emptyList()
+        val base = UrlExtractor.sanitizeFileName(job.title, "LanvAI_Photo")
+        val saved = mutableListOf<File>()
+
+        photos.forEachIndexed { index, photoUrl ->
+            val suffix = if (photos.size > 1) "_${index + 1}" else ""
+            val dest = File(job.workDir, "$base$suffix.${imageExtension(photoUrl)}")
+            val label = if (photos.size > 1) "Photo ${index + 1} of ${photos.size}" else "Photo"
+            progress(job, -1, "$label…")
+            val ok = HttpFetchUtils.downloadBinaryFile(
+                fileUrl = photoUrl,
+                destinationFile = dest,
+                headers = buildMap {
+                    put("User-Agent", DESKTOP_USER_AGENT)
+                    put("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    if (!referer.isNullOrBlank()) put("Referer", referer)
+                },
+                isCancelled = { DownloadTracker.isCancelled(job.id) }
+            ) { pct -> progress(job, pct, "$label · $pct%") }
+            if (DownloadTracker.isCancelled(job.id)) throw CancelledException()
+            if (ok) saved += dest
+        }
+        if (saved.isEmpty()) job.lastError = "Could not download the photo. It may be private or removed."
+        return saved
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Files
+    // ---------------------------------------------------------------------------------------
+
+    private fun finishedFiles(dir: File): List<File> {
+        val files = dir.listFiles()?.filter { file ->
+            file.isFile && file.length() > 0 &&
+                !file.name.endsWith(".part") && !file.name.endsWith(".ytdl") &&
+                !file.name.contains(".temp.") && !file.name.endsWith(".tmp")
+        }.orEmpty()
+        // yt-dlp merges video+audio and deletes the pieces; if anything extra remains keep the main file.
+        return files.maxByOrNull { it.length() }?.let { listOf(it) } ?: emptyList()
+    }
+
+    private fun moveToDownloads(source: File, folder: File, job: Job): File? {
+        val extension = source.extension.lowercase().ifBlank { if (job.isAudio) "mp3" else "mp4" }
+        val fallback = when {
+            job.isAudio -> "LanvAI_Audio"
+            isImageExtension(extension) -> "LanvAI_Photo"
+            else -> "LanvAI_Video"
+        }
+        // yt-dlp names files after the real media title, which beats our generic placeholders.
+        val base = UrlExtractor.sanitizeFileName(source.nameWithoutExtension, fallback)
+        var target = File(folder, "$base.$extension")
+        var counter = 2
+        while (target.exists()) {
+            target = File(folder, "${base}_$counter.$extension")
+            counter++
+        }
+        if (source.renameTo(target)) return target
+        return try {
+            source.copyTo(target, overwrite = false)
+            source.delete()
+            target
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not move ${source.name}: ${e.message}")
+            target.delete()
+            null
+        }
+    }
+
+    private fun scanFiles(files: List<File>) {
+        MediaScannerConnection.scanFile(
+            applicationContext,
+            files.map { it.absolutePath }.toTypedArray(),
+            files.map { DownloadFileManager.mimeTypeFor(it) }.toTypedArray(),
+            null
+        )
+    }
+
+    private fun adoptTitle(job: Job, extracted: String?) {
+        if (isGenericTitle(job.title) && !extracted.isNullOrBlank()) {
+            job.title = extracted.take(120)
+        }
+    }
+
+    private fun isGenericTitle(title: String): Boolean =
+        title.isBlank() || title == "Media" || title.endsWith(" Media") || title.startsWith("Media (") ||
+            title == "Image" || title.startsWith("Pinterest Photo") || title == "Pinterest Pin"
+
+    private fun isAdaptive(url: String): Boolean =
+        url.contains(".m3u8", ignoreCase = true) || url.contains(".mpd", ignoreCase = true)
+
+    private fun isImageUrl(url: String): Boolean =
+        isImageExtension(url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase())
+
+    private fun isImageExtension(ext: String): Boolean = ext in setOf("jpg", "jpeg", "png", "webp", "gif")
+
+    private fun imageExtension(url: String): String {
+        val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
+        return if (ext == "jpeg") "jpg" else ext.takeIf { isImageExtension(it) } ?: "jpg"
+    }
+
+    private fun formatEta(seconds: Long): String =
+        if (seconds >= 60) "${seconds / 60}m ${seconds % 60}s" else "${seconds}s"
+
+    private inline fun List<File>.ifNotEmpty(block: (List<File>) -> Unit) {
+        if (isNotEmpty()) block(this)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Notifications
+    // ---------------------------------------------------------------------------------------
+
+    private var lastNotifiedAt = 0L
+
+    private fun progress(job: Job, percent: Int, text: String) {
+        if (DownloadTracker.isCancelled(job.id)) return
+        DownloadTracker.running(job.id, job.title, percent, text)
+        // Throttle notification updates; Android drops apps that post too often.
+        val now = System.currentTimeMillis()
+        if (now - lastNotifiedAt < 400 && percent in 1..99) return
+        lastNotifiedAt = now
+        runCatching {
+            notificationManager.notify(PROGRESS_NOTIFICATION_ID, buildProgressNotification(job.id, job.title, percent, text))
+        }
+    }
+
+    private fun buildProgressNotification(jobId: String, title: String, percent: Int, text: String): Notification {
+        val queued = (DownloadTracker.activeCount() - 1).coerceAtLeast(0)
+        val cancelIntent = PendingIntent.getService(
             this,
-            0,
-            openAppIntent,
+            jobId.hashCode(),
+            Intent(this, DownloadService::class.java).apply {
+                action = ACTION_CANCEL
+                putExtra(EXTRA_JOB_ID, jobId)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
-        return NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
+        return NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_PROGRESS_ID)
             .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle("Downloading: $title")
-            .setContentText(statusText)
-            .setProgress(100, progress, progress <= 0)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSubText(if (queued > 0) "$queued more in queue" else null)
+            .setProgress(100, percent.coerceIn(0, 100), percent !in 0..100)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(pendingIntent)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppIntent())
+            .addAction(0, getString(R.string.cancel), cancelIntent)
+            .build()
     }
 
+    private fun notifyComplete(job: Job, files: List<File>) {
+        val first = files.first()
+        val text = when {
+            files.size > 1 -> "${files.size} photos saved to Downloads/Lanv AI"
+            job.isAudio -> "MP3 saved to Downloads/Lanv AI"
+            isImageExtension(first.extension.lowercase()) -> "Photo saved to Downloads/Lanv AI"
+            else -> "Video saved to Downloads/Lanv AI"
+        }
+        val openIntent = DownloadFileManager.viewIntent(this, first)?.let {
+            PendingIntent.getActivity(this, job.id.hashCode(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        } ?: openAppIntent()
+
+        val notification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_download)
+            .setContentTitle("Download complete")
+            .setContentText(job.title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${job.title}\n$text"))
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { notificationManager.notify(job.id.hashCode(), notification) }
+    }
+
+    private fun notifyFailed(job: Job, message: String) {
+        val notification = NotificationCompat.Builder(this, BlinkCatchApp.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_download)
+            .setContentTitle("Download failed")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${job.title}\n$message"))
+            .setContentIntent(openAppIntent())
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { notificationManager.notify(job.id.hashCode(), notification) }
+    }
+
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
     override fun onDestroy() {
-        super.onDestroy()
+        currentJob?.let { YoutubeDL.getInstance().destroyProcessById(it.id) }
         serviceScope.cancel()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

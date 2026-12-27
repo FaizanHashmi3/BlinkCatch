@@ -11,8 +11,8 @@ android {
         applicationId = "com.blinkcatch.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -21,6 +21,22 @@ android {
 
         ndk {
             abiFilters.add("arm64-v8a")
+            // `-PemulatorAbi` adds x86_64 so downloads can be tested on a PC emulator.
+            if (project.hasProperty("emulatorAbi")) abiFilters.add("x86_64")
+        }
+    }
+
+    // Release signing comes from environment variables (CI secrets), never from the repo.
+    // Every release must be signed with the SAME key, otherwise Android refuses to update the app.
+    val releaseKeystore = System.getenv("LANV_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("LANV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LANV_KEY_ALIAS")
+                keyPassword = System.getenv("LANV_KEY_PASSWORD")
+            }
         }
     }
 
@@ -31,6 +47,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -45,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {

@@ -22,7 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,16 +44,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blinkcatch.app.service.DownloadJobState
+import com.blinkcatch.app.service.JobStatus
 import com.blinkcatch.app.utils.DownloadedMediaItem
+import com.blinkcatch.app.utils.MediaKind
 
 @Composable
 fun DownloadsPane(
     files: List<DownloadedMediaItem>,
+    activeJobs: List<DownloadJobState>,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpen: (DownloadedMediaItem) -> Unit,
     onShare: (DownloadedMediaItem) -> Unit,
-    onDelete: (DownloadedMediaItem) -> Unit
+    onDelete: (DownloadedMediaItem) -> Unit,
+    onCancelJob: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -73,7 +80,7 @@ fun DownloadsPane(
                     .size(44.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = ChatColors.TextPrimary,
                     modifier = Modifier.size(22.dp)
@@ -101,7 +108,7 @@ fun DownloadsPane(
             }
         }
 
-        if (files.isEmpty()) {
+        if (files.isEmpty() && activeJobs.isEmpty()) {
             EmptyDownloads(onStart = onBack)
         } else {
             LazyColumn(
@@ -109,7 +116,22 @@ fun DownloadsPane(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                item {
+                if (activeJobs.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "IN PROGRESS",
+                            color = ChatColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.1.sp
+                        )
+                    }
+                    items(activeJobs, key = { "job-" + it.jobId }) { job ->
+                        ActiveJobRow(job = job, onCancel = { onCancelJob(job.jobId) })
+                    }
+                    item { Spacer(modifier = Modifier.height(6.dp)) }
+                }
+                if (files.isNotEmpty()) item {
                     Text(
                         text = "SAVED TO DOWNLOADS/Lanv AI",
                         color = ChatColors.TextMuted,
@@ -130,6 +152,61 @@ fun DownloadsPane(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ActiveJobRow(job: DownloadJobState, onCancel: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChatColors.Surface)
+            .border(1.dp, ChatColors.Primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = job.title,
+                    color = ChatColors.TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = job.statusText.ifBlank { if (job.status == JobStatus.QUEUED) "Waiting to start…" else "Downloading…" },
+                    color = ChatColors.TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel download",
+                    tint = ChatColors.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (job.progress in 0..100) {
+            LinearProgressIndicator(
+                progress = { job.progress / 100f },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                color = ChatColors.Primary,
+                trackColor = ChatColors.Border
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                color = ChatColors.Primary,
+                trackColor = ChatColors.Border
+            )
         }
     }
 }
@@ -202,7 +279,6 @@ private fun DownloadRow(
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val imageExtensions = setOf("JPG", "JPEG", "PNG", "WEBP", "GIF")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -225,9 +301,9 @@ private fun DownloadRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = when {
-                    item.isAudio -> Icons.Default.MusicNote
-                    item.extension in imageExtensions -> Icons.Default.Image
+                imageVector = when (item.kind) {
+                    MediaKind.AUDIO -> Icons.Default.MusicNote
+                    MediaKind.IMAGE -> Icons.Default.Image
                     else -> Icons.Default.VideoLibrary
                 },
                 contentDescription = null,

@@ -249,9 +249,9 @@ object OpenGraphParser {
         }
 
         val documentTitle = TITLE_REGEX.find(html)?.groupValues?.getOrNull(1)
-        val title = cleanText(ogTitle)
-            ?: cleanText(twitterTitle)
-            ?: cleanText(documentTitle)
+        val title = cleanTitle(ogTitle)
+            ?: cleanTitle(twitterTitle)
+            ?: cleanTitle(documentTitle)
         val image = absolutize(cleanText(ogImage) ?: cleanText(twitterImage), baseUrl)
         val site = cleanText(siteName) ?: baseUrl?.let { UrlExtractor.extractHost(it) }
 
@@ -267,6 +267,19 @@ object OpenGraphParser {
         val regex = Regex("""\b$attrName\s*=\s*(?:"([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
         val match = regex.find(tag) ?: return null
         return match.groupValues[1].ifEmpty { match.groupValues[2] }.takeIf { it.isNotBlank() }
+    }
+
+    private val SITE_SUFFIX = Regex("""\s*[-|•·]\s*(YouTube|Instagram|Facebook|TikTok|Pinterest|Reddit|X|Twitter|Vimeo|LinkedIn|Threads)\s*$""", RegexOption.IGNORE_CASE)
+    private val PLACEHOLDER_TITLES = setOf(
+        "youtube", "instagram", "facebook", "tiktok", "pinterest", "reddit", "x", "twitter",
+        "vimeo", "linkedin", "threads", "login", "log in", "sign in", "log in or sign up to view"
+    )
+
+    /** Drops " - YouTube" style suffixes and placeholder titles served to logged-out visitors. */
+    private fun cleanTitle(raw: String?): String? {
+        val text = cleanText(raw)?.replace(SITE_SUFFIX, "")?.trim() ?: return null
+        if (text.isBlank() || text.lowercase() in PLACEHOLDER_TITLES || text.all { !it.isLetterOrDigit() }) return null
+        return text
     }
 
     private fun cleanText(raw: String?): String? {

@@ -1,7 +1,15 @@
 (function () {
   'use strict';
 
-  var APK_URL = 'https://github.com/FaizanHashmi3/BlinkCatch/releases/download/v1.0.0/app-debug.apk';
+  // Always points to the newest GitHub release, so the site never needs editing after a new build.
+  var APK_URL = 'https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk';
+  var APP_PACKAGE = 'com.blinkcatch.app';
+  // Free, open-source web downloader that accepts a prefilled link (#<url>) and starts the download itself.
+  var WEB_DOWNLOADER = 'https://cobalt.tools/';
+
+  var ua = navigator.userAgent || '';
+  var IS_ANDROID = /Android/i.test(ua);
+  var IS_IOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 
   var heroEl = document.getElementById('heroState');
   var chatArea = document.getElementById('chatArea');
@@ -13,12 +21,8 @@
   var clearChatBtn = document.getElementById('clearChatBtn');
   var menuBtn = document.getElementById('menuBtn');
   var brandBtn = document.getElementById('brandBtn');
-  var avatarBtn = document.getElementById('avatarBtn');
   var drawer = document.getElementById('drawer');
   var drawerBackdrop = document.getElementById('drawerBackdrop');
-  var downloadsPane = document.getElementById('downloadsPane');
-  var paneBackBtn = document.getElementById('paneBackBtn');
-  var paneRefreshBtn = document.getElementById('paneRefreshBtn');
   var toastEl = document.getElementById('appToast');
 
   var busy = false;
@@ -33,18 +37,7 @@
     { id: 'audio', label: 'Audio Only (MP3)', desc: 'Extract audio only', icon: 'audio' }
   ];
 
-  var PHOTO_OPTION = {
-    id: 'photo',
-    label: 'Original Photo',
-    desc: 'Full-resolution image',
-    icon: 'photo'
-  };
-
-  var STATUS_STEPS = [
-    'Analyzing the link…',
-    'Checking the platform…',
-    'Preparing download options…'
-  ];
+  var PHOTO_OPTION = { id: 'photo', label: 'Original Photo', desc: 'Full-resolution image', icon: 'photo' };
 
   var ICONS = {
     video: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
@@ -54,12 +47,10 @@
     info: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
     error: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     download: '<svg class="btn-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    phone: '<svg class="btn-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>',
+    external: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
     success: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
   };
-
-  function uid() {
-    return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -77,12 +68,13 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toastEl.classList.remove('show');
-    }, 2800);
+    }, 3200);
   }
 
   function showConversation() {
     if (heroEl) heroEl.hidden = true;
     if (messagesEl) messagesEl.classList.add('has-messages');
+    updateSendState();
   }
 
   function resetConversation() {
@@ -96,6 +88,7 @@
       resizeInput();
     }
     busy = false;
+    if (sendBtn) sendBtn.classList.remove('loading');
     updateSendState();
     closePlusMenu();
     if (chatArea) chatArea.scrollTop = 0;
@@ -122,31 +115,22 @@
     var row = document.createElement('div');
     row.className = 'msg-row';
     row.innerHTML =
-      '<div class="avatar"><img src="logo.png" alt=""></div>' +
+      '<div class="avatar"><img src="logo-96.png" alt="" width="22" height="22"></div>' +
       '<div class="assistant-content">' + innerHtml + '</div>';
     messagesEl.appendChild(row);
+    updateSendState();
     scrollToBottom();
     return row;
   }
 
-  function addThinking() {
+  function addThinking(status) {
     var row = assistantRow(
       '<span class="thinking-title">Thinking…</span>' +
-      '<div class="thinking-status" data-thinking-status>Analyzing the link…</div>' +
+      '<div class="thinking-status">' + escapeHtml(status) + '</div>' +
       '<div class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></div>'
     );
-    var statusEl = row.querySelector('[data-thinking-status]');
-    var index = 0;
-    var timer = setInterval(function () {
-      index = (index + 1) % STATUS_STEPS.length;
-      if (statusEl) statusEl.textContent = STATUS_STEPS[index];
-    }, 1100);
-    return {
-      row: row,
-      stop: function () {
-        clearInterval(timer);
-        if (row && row.parentNode) row.parentNode.removeChild(row);
-      }
+    return function stop() {
+      if (row.parentNode) row.parentNode.removeChild(row);
     };
   }
 
@@ -159,14 +143,17 @@
     );
   }
 
-  function addInfoCard(title, body) {
-    assistantRow(
+  function addInfoCard(title, body, actionsHtml) {
+    return assistantRow(
       '<div class="info-card">' +
         '<div class="card-title">' + ICONS.info + '<span>' + escapeHtml(title) + '</span></div>' +
         '<div class="card-body">' + escapeHtml(body) + '</div>' +
+        (actionsHtml ? '<div class="notice-actions">' + actionsHtml + '</div>' : '') +
       '</div>'
     );
   }
+
+  // ---------- Link inspection ----------
 
   function hostMatches(host, domain) {
     return host === domain || host.slice(-(domain.length + 1)) === '.' + domain;
@@ -211,12 +198,36 @@
     if (hostMatches(host, 'threads.net') || hostMatches(host, 'threads.com')) return 'Threads';
     if (hostMatches(host, 'linkedin.com') || host === 'lnkd.in') return 'LinkedIn';
     if (host === 'pin.it' || /^(?:[a-z]{1,4}\.)?pinterest\.[a-z]{2,3}(?:\.[a-z]{2,3})?$/i.test(host)) return 'Pinterest';
+    if (hostMatches(host, 'vimeo.com')) return 'Vimeo';
+    if (hostMatches(host, 'soundcloud.com')) return 'SoundCloud';
+    if (hostMatches(host, 'dailymotion.com') || host === 'dai.ly') return 'Dailymotion';
     return 'Web Video';
   }
 
+  // Sites the free web downloader can handle. Others (Threads, LinkedIn, generic sites) need the app.
+  var WEB_SUPPORTED = [
+    'youtube.com', 'youtu.be', 'instagram.com', 'instagr.am', 'tiktok.com', 'twitter.com', 'x.com',
+    'reddit.com', 'redd.it', 'pinterest.com', 'pin.it', 'facebook.com', 'fb.watch', 'vimeo.com',
+    'soundcloud.com', 'dailymotion.com', 'dai.ly', 'twitch.tv', 'tumblr.com', 'bsky.app', 'snapchat.com',
+    'streamable.com', 'bilibili.com', 'b23.tv', 'loom.com', 'ok.ru', 'vk.com', 'rutube.ru', 'newgrounds.com',
+    'xiaohongshu.com', 'xhslink.com'
+  ];
+
+  function webSupported(host) {
+    if (/^(?:[a-z]{1,4}\.)?pinterest\.[a-z]{2,3}(?:\.[a-z]{2,3})?$/i.test(host)) return true;
+    for (var i = 0; i < WEB_SUPPORTED.length; i++) {
+      if (hostMatches(host, WEB_SUPPORTED[i])) return true;
+    }
+    return false;
+  }
+
   function isDirectImagePath(pathname) {
-    var path = (pathname || '').toLowerCase();
-    return /\.(jpg|jpeg|png|webp|gif)$/.test(path);
+    return /\.(jpg|jpeg|png|webp|gif)$/i.test(pathname || '');
+  }
+
+  function extractFirstUrl(text) {
+    var match = /https?:\/\/[^\s<>"']+/i.exec(text);
+    return match ? match[0].replace(/[.,;!?)\]>'"]+$/, '') : null;
   }
 
   function inspectLink(raw) {
@@ -231,11 +242,12 @@
       return { kind: 'invalid', title: 'Unsupported link', message: 'Lanv AI only works with public http:// or https:// links.' };
     }
 
-    var candidate = text;
+    // People often paste a whole share message ("Check this out https://..."). Pull the link out of it.
+    var candidate = extractFirstUrl(text) || text;
     if (!/^https?:\/\//i.test(candidate)) {
       if (candidate.indexOf('//') === 0) {
         candidate = 'https:' + candidate;
-      } else if (/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:[/:?#].*)?$/i.test(candidate)) {
+      } else if (/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:[/:?#]\S*)?$/i.test(candidate)) {
         candidate = 'https://' + candidate;
       }
     }
@@ -254,11 +266,11 @@
       return { kind: 'invalid', title: 'That link isn\'t safe', message: 'Links with embedded usernames or passwords aren\'t supported.' };
     }
 
-    var host = url.hostname.toLowerCase().replace(/^www\./, '');
+    var host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
     if (!host || host.indexOf('.') === -1) {
       return { kind: 'invalid', title: 'That link isn\'t valid', message: 'Check the link for typos and send it again.' };
     }
-    if (/^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test(host) ||
+    if (/^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test(host) ||
         /(?:^|\.)(local|internal|localhost|lan|home|corp)$/i.test(host)) {
       return { kind: 'invalid', title: 'Local links aren\'t supported', message: 'Lanv AI only downloads from public websites. Use a public link instead.' };
     }
@@ -272,55 +284,96 @@
       };
     }
 
+    var platform = platformName(host);
     return {
       kind: 'valid',
       url: url.toString(),
       host: host,
-      platform: platformName(host),
-      isPinterest: platformName(host) === 'Pinterest',
-      isDirectImage: isDirectImagePath(url.pathname)
+      platform: platform,
+      isPinterest: platform === 'Pinterest',
+      isDirectImage: isDirectImagePath(url.pathname),
+      webSupported: webSupported(host)
     };
   }
 
   function optionsFor(check) {
-    if (check.isDirectImage) {
-      return [PHOTO_OPTION];
-    }
-    if (check.isPinterest) {
-      return VIDEO_OPTIONS.concat([PHOTO_OPTION]);
-    }
+    if (check.isDirectImage) return [PHOTO_OPTION];
+    if (check.isPinterest) return VIDEO_OPTIONS.concat([PHOTO_OPTION]);
     return VIDEO_OPTIONS.slice();
   }
 
-  function defaultTitle(check) {
-    if (check.isDirectImage) return 'Image';
-    if (check.isPinterest) return 'Pinterest link ready';
-    return check.platform + ' link ready';
+  // ---------- Download routes ----------
+
+  function appIntentUrl(link, optionId) {
+    var query = 'url=' + encodeURIComponent(link) + '&quality=' + encodeURIComponent(optionId);
+    return 'intent://download?' + query +
+      '#Intent;scheme=lanvai;package=' + APP_PACKAGE +
+      ';S.browser_fallback_url=' + encodeURIComponent(APK_URL) + ';end';
   }
 
-  function noteFor(check) {
-    if (check.isPinterest) {
-      return 'Choose Video for video pins or Photo for image pins.';
-    }
-    if (check.isDirectImage) {
-      return 'The original image will be downloaded at full resolution in the Android app.';
-    }
-    return 'Web preview only — the download runs in the Lanv AI Android app.';
+  function webDownloaderUrl(link) {
+    return WEB_DOWNLOADER + '#' + encodeURIComponent(link);
   }
 
-  function buttonLabel(option) {
-    if (!option) return 'Download Now';
+  function fileNameFromUrl(link) {
+    try {
+      var last = new URL(link).pathname.split('/').pop() || '';
+      return decodeURIComponent(last).replace(/[^\w.\-]+/g, '_') || 'LanvAI_photo.jpg';
+    } catch (err) {
+      return 'LanvAI_photo.jpg';
+    }
+  }
+
+  function downloadImageInBrowser(link) {
+    // Saving a cross-site image only works when the host allows CORS; otherwise open it so the user can save it.
+    return fetch(link, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.blob();
+      })
+      .then(function (blob) {
+        if (blob.type && blob.type.indexOf('image/') !== 0) throw new Error('not an image');
+        var objectUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = fileNameFromUrl(link);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 4000);
+        return true;
+      });
+  }
+
+  function primaryLabel(option) {
     if (option.id === 'photo') return 'Download Photo';
     if (option.id === 'audio') return 'Download MP3';
     return 'Download ' + option.label.split(' ')[0];
   }
 
+  function routeNote(check, option) {
+    if (check.isDirectImage) return 'The photo is saved straight to your device.';
+    if (IS_ANDROID) {
+      return 'Opens the Lanv AI app with this link and quality ready. No app yet? The installer downloads instead.';
+    }
+    if (!check.webSupported) {
+      return check.platform + ' downloads need the Lanv AI Android app.';
+    }
+    if (option.id === 'audio') {
+      return 'Opens our free web downloader. Choose “audio” there, then tap paste — your link is already copied.';
+    }
+    if (option.id === 'photo') {
+      return 'Opens our free web downloader in a new tab. Photo pins save as the original image.';
+    }
+    return 'Opens our free web downloader in a new tab and starts the download (best quality up to 1080p).';
+  }
+
   function addOptionsMessage(check) {
     var options = optionsFor(check);
-    var selectedId = options[0].id;
+    var selected = options[0];
 
     var optionsHtml = options.map(function (option, index) {
-      return '<button type="button" class="option' + (index === 0 ? ' selected' : '') + '" data-option-id="' + escapeHtml(option.id) + '">' +
+      return '<button type="button" class="option' + (index === 0 ? ' selected' : '') + '" data-option-id="' + escapeHtml(option.id) + '" aria-pressed="' + (index === 0) + '">' +
         '<span class="option-icon">' + ICONS[option.icon] + '</span>' +
         '<span class="option-meta">' +
           '<span class="option-label">' + escapeHtml(option.label) + '</span>' +
@@ -330,12 +383,11 @@
       '</button>';
     }).join('');
 
-    var previewIcon = check.isDirectImage ? ICONS.photo : ICONS.video;
-    var title = defaultTitle(check);
+    var title = check.isDirectImage ? 'Image link ready' : check.platform + ' link ready';
 
     var row = assistantRow(
       '<div class="preview-card">' +
-        '<div class="preview-thumb">' + previewIcon + '</div>' +
+        '<div class="preview-thumb">' + (check.isDirectImage ? ICONS.photo : ICONS.video) + '</div>' +
         '<div class="preview-meta">' +
           '<p class="preview-title">' + escapeHtml(title) + '</p>' +
           '<p class="preview-sub">' + escapeHtml(check.host) + '</p>' +
@@ -343,103 +395,121 @@
         '</div>' +
       '</div>' +
       '<p class="quality-label">CHOOSE QUALITY</p>' +
-      '<div class="option-list">' + optionsHtml + '</div>' +
-      '<div class="note-row">' + ICONS.info + '<span>' + escapeHtml(noteFor(check)) + '</span></div>' +
-      '<button type="button" class="download-btn">' + ICONS.download + '<span class="btn-text">' + escapeHtml(buttonLabel(options[0])) + '</span><span class="btn-spinner" aria-hidden="true"></span></button>'
+      '<div class="option-list" role="group" aria-label="Quality">' + optionsHtml + '</div>' +
+      '<div class="note-row">' + ICONS.info + '<span data-route-note></span></div>' +
+      '<div class="action-stack" data-actions></div>'
     );
 
-    var optionEls = Array.prototype.slice.call(row.querySelectorAll('.option'));
-    var downloadBtn = row.querySelector('.download-btn');
-    var btnText = row.querySelector('.btn-text');
-    var downloading = false;
+    if (check.isDirectImage) {
+      var thumb = row.querySelector('.preview-thumb');
+      var img = new Image();
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = function () { thumb.innerHTML = ''; thumb.appendChild(img); };
+      img.src = check.url;
+    }
 
-    function selectOption(option) {
-      if (downloading) return;
-      selectedId = option.id;
-      optionEls.forEach(function (el) {
-        el.classList.toggle('selected', el.getAttribute('data-option-id') === option.id);
-      });
-      if (btnText) btnText.textContent = buttonLabel(option);
+    var optionEls = Array.prototype.slice.call(row.querySelectorAll('.option'));
+    var noteEl = row.querySelector('[data-route-note]');
+    var actionsEl = row.querySelector('[data-actions]');
+
+    function renderActions() {
+      noteEl.textContent = routeNote(check, selected);
+      var html = '';
+
+      if (check.isDirectImage) {
+        html += '<button type="button" class="download-btn" data-action="image">' + ICONS.download +
+          '<span class="btn-text">Download Photo</span><span class="btn-spinner" aria-hidden="true"></span></button>';
+      } else if (IS_ANDROID) {
+        html += '<a class="download-btn" data-action="app" href="' + escapeHtml(appIntentUrl(check.url, selected.id)) + '">' +
+          ICONS.phone + '<span class="btn-text">' + escapeHtml(primaryLabel(selected)) + ' in app</span></a>';
+        if (check.webSupported) {
+          html += '<a class="secondary-btn" data-action="web" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(webDownloaderUrl(check.url)) + '">' +
+            ICONS.external + '<span>Download in browser instead</span></a>';
+        }
+      } else if (check.webSupported) {
+        html += '<a class="download-btn" data-action="web" target="_blank" rel="noopener noreferrer" href="' +
+          escapeHtml(selected.id === 'audio' ? WEB_DOWNLOADER : webDownloaderUrl(check.url)) + '">' +
+          ICONS.download + '<span class="btn-text">' + escapeHtml(primaryLabel(selected)) + '</span></a>';
+        html += '<a class="secondary-btn" href="' + APK_URL + '" data-action="apk">' + ICONS.phone + '<span>Get the Android app</span></a>';
+      } else {
+        html += '<a class="download-btn" href="' + APK_URL + '" data-action="apk">' + ICONS.phone +
+          '<span class="btn-text">Get the Android app</span></a>';
+        html += '<button type="button" class="secondary-btn" data-action="copy">Copy link</button>';
+      }
+
+      actionsEl.innerHTML = html;
     }
 
     optionEls.forEach(function (el) {
       el.addEventListener('click', function () {
-        var option = options.filter(function (item) {
-          return item.id === el.getAttribute('data-option-id');
-        })[0];
-        if (option) selectOption(option);
+        var id = el.getAttribute('data-option-id');
+        selected = options.filter(function (o) { return o.id === id; })[0] || options[0];
+        optionEls.forEach(function (other) {
+          var on = other === el;
+          other.classList.toggle('selected', on);
+          other.setAttribute('aria-pressed', String(on));
+        });
+        renderActions();
       });
     });
 
-    if (downloadBtn) {
-      downloadBtn.addEventListener('click', function () {
-        if (downloading) return;
-        downloading = true;
-        downloadBtn.disabled = true;
-        downloadBtn.classList.add('starting');
-        optionEls.forEach(function (el) {
-          el.disabled = true;
-        });
+    actionsEl.addEventListener('click', function (event) {
+      var target = event.target.closest('[data-action]');
+      if (!target) return;
+      var action = target.getAttribute('data-action');
 
-        setTimeout(function () {
-          var option = options.filter(function (item) {
-            return item.id === selectedId;
-          })[0] || options[0];
-
-          downloadBtn.classList.remove('starting');
-          var parent = downloadBtn.parentNode;
-          if (parent) {
-            var started = document.createElement('div');
-            started.className = 'started-row';
-            started.innerHTML = ICONS.success + '<span>Download started — check your notifications.</span>';
-            parent.replaceChild(started, downloadBtn);
-          }
-
-          var copied = false;
+      if (action === 'app') {
+        appendHandoffNotice();
+      } else if (action === 'web') {
+        if (selected.id === 'audio') {
           copyText(check.url).then(function () {
-            copied = true;
+            showToast('Link copied — choose “audio”, then paste');
           }).catch(function () {
-            copied = false;
-          }).then(function () {
-            appendWebNotice(check, option, copied);
+            showToast('Choose “audio”, then paste your link');
           });
-        }, 420);
-      });
-    }
-  }
-
-  function appendWebNotice(check, option, copied) {
-    var quality = option.id === 'photo' ? 'original photo' :
-      option.id === 'audio' ? 'MP3' : option.label;
-    var text = copied
-      ? 'Your ' + quality + ' link is copied. Downloads run in the Lanv AI Android app — install it, then paste the link to save this file.'
-      : 'Downloads run in the Lanv AI Android app. Install it, then paste this link to save your ' + quality + '.';
-
-    var row = assistantRow(
-      '<div class="notice-card">' +
-        '<div class="card-title">' + ICONS.success + '<span>Link ready</span></div>' +
-        '<div class="card-body">' + escapeHtml(text) + '</div>' +
-        '<div class="notice-actions">' +
-          '<a class="gold-btn" style="margin-top:0;padding:9px 14px;font-size:12.5px" href="' + APK_URL + '" download="LanvAI.apk">Get the Android app</a>' +
-          '<button type="button" class="link-btn" data-copy-link>Copy link</button>' +
-        '</div>' +
-      '</div>'
-    );
-
-    var copyBtn = row.querySelector('[data-copy-link]');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
+        } else {
+          showToast('Download opened in a new tab');
+        }
+      } else if (action === 'apk') {
+        showToast('Downloading the Lanv AI installer…');
+      } else if (action === 'copy') {
         copyText(check.url).then(function () {
           showToast('Link copied — paste it in the Lanv AI app');
         }).catch(function () {
           showToast('Could not copy the link');
         });
-      });
-    }
+      } else if (action === 'image') {
+        if (target.disabled) return;
+        target.disabled = true;
+        target.classList.add('starting');
+        downloadImageInBrowser(check.url).then(function () {
+          showToast('Photo saved to your downloads');
+        }).catch(function () {
+          window.open(check.url, '_blank', 'noopener');
+          showToast(IS_ANDROID || IS_IOS ? 'Long-press the photo and choose Save' : 'Right-click the photo and choose Save image');
+        }).then(function () {
+          target.disabled = false;
+          target.classList.remove('starting');
+        });
+      }
+    });
+
+    renderActions();
+  }
+
+  var handoffShown = false;
+  function appendHandoffNotice() {
+    if (handoffShown) return;
+    handoffShown = true;
+    addInfoCard(
+      'Opening Lanv AI…',
+      'If the app opened, tap Download there. If the installer started downloading instead, open it, allow installs from your browser when Android asks, then tap Download here again.'
+    );
   }
 
   function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
     }
     return new Promise(function (resolve, reject) {
@@ -461,18 +531,19 @@
     });
   }
 
+  // ---------- Composer ----------
+
   function setBusy(value) {
     busy = value;
-    if (sendBtn) {
-      sendBtn.classList.toggle('loading', value);
-    }
+    if (sendBtn) sendBtn.classList.toggle('loading', value);
     updateSendState();
   }
 
   function updateSendState() {
-    if (!sendBtn) return;
-    var hasText = !!(inputEl && inputEl.value.trim());
-    sendBtn.disabled = busy || !hasText;
+    if (sendBtn) {
+      var hasText = !!(inputEl && inputEl.value.trim());
+      sendBtn.disabled = busy || !hasText;
+    }
     if (clearChatBtn) {
       clearChatBtn.hidden = !messagesEl || messagesEl.children.length === 0;
     }
@@ -481,35 +552,29 @@
   function sendMessage() {
     if (busy) return;
     var raw = inputEl ? inputEl.value.trim() : '';
-    if (!raw) {
-      showConversation();
-      addErrorCard('Nothing to send', 'Paste a public video, pin, reel, or post link and I\'ll get it ready.');
-      return;
-    }
+    if (!raw) return;
 
-    if (inputEl) inputEl.value = '';
+    inputEl.value = '';
     resizeInput();
     closePlusMenu();
 
     var check = inspectLink(raw);
-    if (check.kind === 'invalid' || check.kind === 'blocked') {
+    if (check.kind !== 'valid') {
       addUserMessage(raw);
       addErrorCard(check.title, check.message);
-      updateSendState();
       return;
     }
 
     addUserMessage(check.url);
     setBusy(true);
-    var thinking = addThinking();
+    var stop = addThinking(check.isDirectImage ? 'Checking the image…' : 'Detecting the platform…');
 
-    var delay = check.isDirectImage ? 750 : check.isPinterest ? 1450 : 1150;
     setTimeout(function () {
-      thinking.stop();
+      stop();
       addOptionsMessage(check);
       setBusy(false);
       scrollToBottom();
-    }, delay);
+    }, 550);
   }
 
   function resizeInput() {
@@ -530,77 +595,72 @@
     if (plusBtn) plusBtn.setAttribute('aria-expanded', 'false');
   }
 
-  function togglePlusMenu() {
-    if (!plusMenu) return;
-    if (plusMenu.hidden) openPlusMenu();
-    else closePlusMenu();
-  }
-
   function openDrawer() {
     if (!drawer) return;
     lastFocused = document.activeElement;
     drawerOpen = true;
     drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
+    drawer.removeAttribute('inert');
     if (drawerBackdrop) drawerBackdrop.hidden = false;
     var first = drawer.querySelector('.drawer-item');
     if (first) first.focus();
   }
 
   function closeDrawer() {
-    if (!drawer) return;
+    if (!drawer || !drawerOpen) return;
     drawerOpen = false;
     drawer.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
+    drawer.setAttribute('inert', '');
     if (drawerBackdrop) drawerBackdrop.hidden = true;
-    if (lastFocused && typeof lastFocused.focus === 'function') {
-      lastFocused.focus();
-    }
+    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
     lastFocused = null;
   }
 
-  function openDownloads() {
-    closeDrawer();
-    if (downloadsPane) downloadsPane.hidden = false;
-    if (paneBackBtn) paneBackBtn.focus();
-  }
+  var HOW_IT_WORKS =
+    '1. Paste a public link (or a whole share message) here.\n' +
+    '2. Pick a quality and tap Download.\n' +
+    (IS_ANDROID
+      ? '3. The Lanv AI app opens and saves the file to Downloads/Lanv AI.\n\nTip: in any app, tap Share → Lanv AI to download without copying links.'
+      : '3. The download starts in a new tab and the file lands in your browser\'s downloads.\n\nOn Android, the Lanv AI app downloads in 1 tap from the Share menu.');
 
-  function closeDownloads() {
-    if (downloadsPane) downloadsPane.hidden = true;
-  }
+  var PLATFORMS =
+    'YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Pinterest (video & photo), Vimeo, SoundCloud, Dailymotion and more.\n\n' +
+    'Threads and LinkedIn videos work in the Android app.\n\n' +
+    'DRM or paid platforms like Netflix, Prime Video, Disney+, Hotstar, Spotify and Apple TV are not supported.';
 
-  function handleDrawerAction(action) {
+  var ABOUT =
+    'Lanv AI doesn\'t store your links or files — link checks run in your browser.\n\n' +
+    'Browser downloads are handled by cobalt.tools, a free open-source downloader. App downloads run on your phone.\n\n' +
+    'Only download content you own or have permission to save. Respect creators and each platform\'s terms.';
+
+  function handleMenuAction(action) {
     if (action === 'new') {
       closeDrawer();
       resetConversation();
       if (inputEl) inputEl.focus();
-      return;
-    }
-    if (action === 'downloads') {
-      openDownloads();
-      return;
-    }
-    if (action === 'how') {
+    } else if (action === 'how') {
       closeDrawer();
-      addInfoCard(
-        'How Lanv AI works',
-        '1. Paste a public link in the chat.\n2. I detect the platform and show the available qualities.\n3. Pick a quality and tap Download.\n4. The file is saved in the Android app to Downloads/Lanv AI.\n\nTip: You can also share a link to Lanv AI from any app.'
-      );
-      return;
-    }
-    if (action === 'platforms') {
+      addInfoCard('How Lanv AI works', HOW_IT_WORKS);
+    } else if (action === 'platforms') {
       closeDrawer();
-      addInfoCard(
-        'Supported platforms',
-        'YouTube, Instagram, Pinterest (video & photo), TikTok, Reddit, Threads, LinkedIn, X (Twitter), Facebook, Vimeo, Dailymotion, SoundCloud and most public sites.\n\nDRM or paid platforms like Netflix, Prime Video, Disney+, Hotstar, Spotify and Apple TV are not supported.'
-      );
+      addInfoCard('Supported platforms', PLATFORMS);
+    } else if (action === 'about') {
+      closeDrawer();
+      addInfoCard('Privacy & fair use', ABOUT);
+    } else if (action === 'paste') {
+      pasteFromClipboard();
+    } else if (action === 'clear') {
+      resetConversation();
     }
   }
 
   function pasteFromClipboard() {
     closePlusMenu();
+    var hint = IS_ANDROID || IS_IOS ? 'Long-press the box and tap Paste' : 'Press Ctrl+V to paste your link';
     if (!navigator.clipboard || !navigator.clipboard.readText) {
-      showToast('Press Ctrl+V to paste your link');
+      showToast(hint);
       if (inputEl) inputEl.focus();
       return;
     }
@@ -610,22 +670,18 @@
         showToast('Clipboard is empty');
         return;
       }
-      if (inputEl) {
-        inputEl.value = value;
-        resizeInput();
-        updateSendState();
-        inputEl.focus();
-      }
+      inputEl.value = value;
+      resizeInput();
+      updateSendState();
+      inputEl.focus();
     }).catch(function () {
-      showToast('Press Ctrl+V to paste your link');
+      showToast(hint);
       if (inputEl) inputEl.focus();
     });
   }
 
   // ---------- Events ----------
-  if (sendBtn) {
-    sendBtn.addEventListener('click', sendMessage);
-  }
+  if (sendBtn) sendBtn.addEventListener('click', sendMessage);
 
   if (inputEl) {
     inputEl.addEventListener('input', function () {
@@ -633,9 +689,9 @@
       updateSendState();
     });
     inputEl.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter' && !event.shiftKey) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        if (!busy && inputEl.value.trim()) sendMessage();
+        sendMessage();
       }
     });
   }
@@ -643,7 +699,8 @@
   if (plusBtn) {
     plusBtn.addEventListener('click', function (event) {
       event.stopPropagation();
-      togglePlusMenu();
+      if (plusMenu.hidden) openPlusMenu();
+      else closePlusMenu();
     });
   }
 
@@ -652,68 +709,58 @@
       event.stopPropagation();
       var target = event.target.closest('[data-action]');
       if (!target) return;
-      var action = target.getAttribute('data-action');
-      if (action === 'paste') pasteFromClipboard();
-      else if (action === 'how') {
-        closePlusMenu();
-        addInfoCard('How Lanv AI works', '1. Paste a public link.\n2. Pick a quality.\n3. Tap Download.\n\nThe file is saved by the Android app to Downloads/Lanv AI.');
-      } else if (action === 'platforms') {
-        closePlusMenu();
-        addInfoCard('Supported platforms', 'YouTube, Instagram, Pinterest, TikTok, Reddit, Threads, LinkedIn, X, Facebook, Vimeo, Dailymotion, SoundCloud and most public sites.\n\nDRM platforms like Netflix and Disney+ are not supported.');
-      } else if (action === 'clear') {
-        closePlusMenu();
-        resetConversation();
-      }
+      closePlusMenu();
+      handleMenuAction(target.getAttribute('data-action'));
     });
   }
 
-  document.addEventListener('click', function () {
-    closePlusMenu();
+  document.addEventListener('click', closePlusMenu);
+
+  [menuBtn, brandBtn].forEach(function (btn) {
+    if (!btn) return;
+    btn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (drawerOpen) closeDrawer();
+      else openDrawer();
+    });
   });
 
-  [menuBtn, brandBtn, avatarBtn].forEach(function (btn) {
-    if (btn) {
-      btn.addEventListener('click', function (event) {
-        event.stopPropagation();
-        if (drawerOpen) closeDrawer();
-        else openDrawer();
-      });
-    }
-  });
-
-  if (drawerBackdrop) {
-    drawerBackdrop.addEventListener('click', closeDrawer);
-  }
+  if (drawerBackdrop) drawerBackdrop.addEventListener('click', closeDrawer);
 
   if (drawer) {
     drawer.addEventListener('click', function (event) {
       var item = event.target.closest('[data-drawer]');
-      if (item) handleDrawerAction(item.getAttribute('data-drawer'));
-    });
-  }
-
-  if (paneBackBtn) paneBackBtn.addEventListener('click', closeDownloads);
-  if (paneRefreshBtn) {
-    paneRefreshBtn.addEventListener('click', function () {
-      showToast('Downloads are saved by the Android app');
+      if (item) handleMenuAction(item.getAttribute('data-drawer'));
     });
   }
 
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       closePlusMenu();
-      if (drawerOpen) closeDrawer();
-      if (downloadsPane && !downloadsPane.hidden) closeDownloads();
+      closeDrawer();
     }
   });
 
-  window.addEventListener('resize', function () {
-    resizeInput();
-  });
+  window.addEventListener('resize', resizeInput);
 
-  // Initial state
+  // Allow sharing a ready-made link: https://site/?url=https://youtu.be/...
+  var params = new URLSearchParams(window.location.search);
+  var preset = params.get('url') || params.get('u');
+
   resetConversation();
-  setTimeout(function () {
-    if (inputEl && window.innerWidth >= 760) inputEl.focus();
-  }, 250);
+  if (preset && inputEl) {
+    inputEl.value = preset;
+    updateSendState();
+    sendMessage();
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  } else {
+    setTimeout(function () {
+      if (inputEl && window.matchMedia('(min-width: 760px)').matches) inputEl.focus();
+    }, 250);
+  }
+
+  // Lets automated tests drive link checks without touching the DOM.
+  window.__lanv = { inspectLink: inspectLink, appIntentUrl: appIntentUrl, webDownloaderUrl: webDownloaderUrl };
 })();

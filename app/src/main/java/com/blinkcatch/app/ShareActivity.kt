@@ -10,211 +10,275 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.blinkcatch.app.model.VideoFormatItem
 import com.blinkcatch.app.model.VideoMetadata
 import com.blinkcatch.app.service.DownloadService
+import com.blinkcatch.app.service.EngineLock
 import com.blinkcatch.app.ui.components.QuickDownloadSheet
 import com.blinkcatch.app.ui.theme.LanvAITheme
+import com.blinkcatch.app.utils.ChatLinkInspector
+import com.blinkcatch.app.utils.HttpFetchUtils
+import com.blinkcatch.app.utils.LinkCheck
 import com.blinkcatch.app.utils.LinkedInExtractor
+import com.blinkcatch.app.utils.OpenGraphParser
 import com.blinkcatch.app.utils.PinterestExtractor
 import com.blinkcatch.app.utils.RedditExtractor
+import com.blinkcatch.app.utils.StorageAccess
 import com.blinkcatch.app.utils.ThreadsExtractor
 import com.blinkcatch.app.utils.UrlExtractor
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
+/** Transparent bottom sheet shown when a link is shared to Lanv AI from another app. */
 class ShareActivity : ComponentActivity() {
+
+    private class Preview(
+        val metadata: VideoMetadata?,
+        val downloadUrl: String,
+        val directUrl: String?,
+        val isPhoto: Boolean
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT)
-        val targetUrl = UrlExtractor.extractUrl(sharedText)
+            ?: intent?.getStringExtra(Intent.EXTRA_SUBJECT)
+        val check = sharedText?.let { ChatLinkInspector.inspect(it) }
 
-        if (targetUrl.isNullOrBlank()) {
-            Toast.makeText(this, "No valid video link found in shared content", Toast.LENGTH_SHORT).show()
-            finish()
-            return
+        val target = when (check) {
+            is LinkCheck.Valid -> check
+            is LinkCheck.Blocked -> {
+                Toast.makeText(this, check.message, Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
+            else -> {
+                Toast.makeText(this, "No downloadable link found in what you shared", Toast.LENGTH_SHORT).show()
+                finish()
+                return
+            }
         }
 
-        val platform = UrlExtractor.getPlatformName(targetUrl)
+        val targetUrl = target.cleanUrl
+        val platform = target.platform
 
         setContent {
             LanvAITheme {
                 var isLoading by remember { mutableStateOf(true) }
-                var metadata by remember { mutableStateOf<VideoMetadata?>(null) }
+                var preview by remember { mutableStateOf<Preview?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
-                var resolvedDownloadUrl by remember { mutableStateOf(targetUrl) }
-                var resolvedDirectUrl by remember { mutableStateOf<String?>(null) }
-                var isPhotoPost by remember { mutableStateOf(false) }
+                var pendingFormat by remember { mutableStateOf<VideoFormatItem?>(null) }
 
-                // Check notification permission for Android 13+
-                val permissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission()
-                ) { /* proceed */ }
+                fun startDownload(format: VideoFormatItem) {
+                    val current = preview
+                    val isPhoto = format.id == "photo"
+                    val title = current?.metadata?.title
+                        ?: if (isPhoto) "$platform Photo" else "$platform Media"
+                    try {
+                        DownloadService.startDownload(
+                            context = this@ShareActivity,
+                            url = current?.downloadUrl ?: targetUrl,
+                            formatSpec = format.formatSpec,
+                            title = title,
+                            isAudio = format.isAudioOnly,
+                            directUrl = current?.directUrl?.takeIf { isPhoto == current.isPhoto }
+                        )
+                        val what = when {
+                            format.isAudioOnly -> "MP3"
+                            isPhoto -> "photo"
+                            else -> "video"
+                        }
+                        Toast.makeText(this@ShareActivity, "Downloading $what… Open Lanv AI to follow progress", Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(this@ShareActivity, "Couldn't start the download. Please try again.", Toast.LENGTH_LONG).show()
+                    }
+                    finish()
+                }
+
+                val storagePermission = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    val format = pendingFormat
+                    pendingFormat = null
+                    if (granted && format != null) {
+                        startDownload(format)
+                    } else {
+                        Toast.makeText(this@ShareActivity, "Storage access is needed to save to Downloads", Toast.LENGTH_LONG).show()
+                    }
+                }
+
+                val notificationPermission = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { }
 
                 LaunchedEffect(Unit) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        if (ContextCompat.checkSelfPermission(this@ShareActivity, Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(this@ShareActivity, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
 
                 LaunchedEffect(targetUrl) {
-                    try {
-                        val fetchedMeta = withContext(Dispatchers.IO) {
-                            when {
-                                UrlExtractor.isThreadsUrl(targetUrl) -> {
-                                    val threadsMedia = ThreadsExtractor.extract(targetUrl)
-                                    if (threadsMedia != null) {
-                                        resolvedDirectUrl = threadsMedia.videoUrl
-                                        VideoMetadata(
-                                            title = threadsMedia.title,
-                                            uploader = threadsMedia.uploader,
-                                            durationText = "",
-                                            thumbnailUrl = threadsMedia.thumbnailUrl,
-                                            webUrl = targetUrl
-                                        )
-                                    } else {
-                                        BlinkCatchApp.ensureInitialized(applicationContext)
-                                        fetchViaYoutubeDl(targetUrl, platform)
-                                    }
-                                }
-                                UrlExtractor.isRedditUrl(targetUrl) -> {
-                                    val canonicalUrl = RedditExtractor.resolveCanonicalUrl(targetUrl)
-                                    resolvedDownloadUrl = canonicalUrl
-                                    BlinkCatchApp.ensureInitialized(applicationContext)
-                                    try {
-                                        fetchViaYoutubeDl(canonicalUrl, platform)
-                                    } catch (_: Exception) {
-                                        val redditMedia = RedditExtractor.extract(canonicalUrl)
-                                            ?: throw IllegalStateException("Reddit video unavailable")
-                                        resolvedDirectUrl = redditMedia.bestStreamUrl
-                                        VideoMetadata(
-                                            title = redditMedia.title,
-                                            uploader = redditMedia.uploader,
-                                            durationText = if (redditMedia.durationSeconds > 0) "${redditMedia.durationSeconds}s" else "",
-                                            thumbnailUrl = redditMedia.thumbnailUrl,
-                                            webUrl = canonicalUrl
-                                        )
-                                    }
-                                }
-                                UrlExtractor.isLinkedInUrl(targetUrl) -> {
-                                    val canonicalUrl = LinkedInExtractor.resolveCanonicalUrl(targetUrl)
-                                    resolvedDownloadUrl = canonicalUrl
-                                    BlinkCatchApp.ensureInitialized(applicationContext)
-                                    try {
-                                        fetchViaYoutubeDl(canonicalUrl, platform)
-                                    } catch (_: Exception) {
-                                        val linkedInMedia = LinkedInExtractor.extract(canonicalUrl)
-                                            ?: throw IllegalStateException("LinkedIn video unavailable")
-                                        resolvedDirectUrl = linkedInMedia.videoUrl
-                                        VideoMetadata(
-                                            title = linkedInMedia.title,
-                                            uploader = linkedInMedia.uploader,
-                                            durationText = "",
-                                            thumbnailUrl = linkedInMedia.thumbnailUrl,
-                                            webUrl = canonicalUrl
-                                        )
-                                    }
-                                }
-                                UrlExtractor.isPinterestUrl(targetUrl) -> {
-                                    val canonicalUrl = PinterestExtractor.resolveCanonicalUrl(targetUrl)
-                                    resolvedDownloadUrl = canonicalUrl
-                                    BlinkCatchApp.ensureInitialized(applicationContext)
-                                    try {
-                                        fetchViaYoutubeDl(canonicalUrl, platform)
-                                    } catch (_: Exception) {
-                                        val pinterestMedia = PinterestExtractor.extract(canonicalUrl)
-                                            ?: throw IllegalStateException("Pinterest media unavailable")
-                                        resolvedDirectUrl = pinterestMedia.primaryUrl
-                                        isPhotoPost = pinterestMedia.isPhoto
-                                        VideoMetadata(
-                                            title = pinterestMedia.title,
-                                            uploader = pinterestMedia.uploader,
-                                            durationText = "",
-                                            thumbnailUrl = pinterestMedia.thumbnailUrl,
-                                            webUrl = canonicalUrl
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    BlinkCatchApp.ensureInitialized(applicationContext)
-                                    fetchViaYoutubeDl(targetUrl, platform)
-                                }
-                            }
-                        }
-                        metadata = fetchedMeta
-                        isLoading = false
-                    } catch (e: Exception) {
-                        isLoading = false
-                        errorMessage = when {
-                            UrlExtractor.isThreadsUrl(targetUrl) ->
-                                "Could not preview this Threads post (it may be text/image-only or private). Tap below to retry download."
-                            UrlExtractor.isPinterestUrl(targetUrl) ->
-                                "Could not preview this Pinterest pin (it may be private or removed). Tap below to retry download."
-                            else ->
-                                "Could not fetch preview. Tap below to download directly."
-                        }
+                    val result = withTimeoutOrNull(PREVIEW_TIMEOUT_MS) {
+                        runCatching { loadPreview(targetUrl, platform, target.isDirectImage) }.getOrNull()
                     }
+                    if (result?.metadata != null) {
+                        preview = result
+                    } else {
+                        preview = result
+                        errorMessage = "Couldn't load a preview — the post may be private. You can still try downloading it."
+                    }
+                    isLoading = false
                 }
 
                 QuickDownloadSheet(
-                    url = targetUrl,
                     platform = platform,
                     isLoading = isLoading,
-                    metadata = metadata,
+                    metadata = preview?.metadata,
                     errorMessage = errorMessage,
-                    photoMode = isPhotoPost,
+                    photoMode = preview?.isPhoto == true || target.isDirectImage,
                     onDismiss = { finish() },
-                    onDownloadSelected = { selectedFormat ->
-                        val mediaTitle = metadata?.title
-                            ?: if (isPhotoPost) "Pinterest Photo" else "Media ($platform)"
-                        DownloadService.startDownload(
-                            context = this@ShareActivity,
-                            url = resolvedDownloadUrl,
-                            formatSpec = selectedFormat.formatSpec,
-                            title = mediaTitle,
-                            isAudio = selectedFormat.isAudioOnly,
-                            directUrl = resolvedDirectUrl
-                        )
-                        val typeText = when {
-                            selectedFormat.isAudioOnly -> "audio"
-                            isPhotoPost -> "photo"
-                            else -> "video"
+                    onDownloadSelected = { format ->
+                        if (StorageAccess.needsPermission(this@ShareActivity)) {
+                            pendingFormat = format
+                            storagePermission.launch(StorageAccess.PERMISSION)
+                        } else {
+                            startDownload(format)
                         }
-                        Toast.makeText(
-                            this@ShareActivity,
-                            "Downloading $typeText in background...",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        finish()
                     }
                 )
             }
         }
     }
 
-    private fun fetchViaYoutubeDl(url: String, platform: String): VideoMetadata {
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--no-playlist")
-            addOption("--no-check-certificates")
-            addOption("--no-warnings")
-            addOption("--no-update")
-            addOption("--add-header", "Accept-Language: en-US,en;q=0.9")
+    private suspend fun loadPreview(url: String, platform: String, isDirectImage: Boolean): Preview =
+        withContext(Dispatchers.IO) {
+            if (isDirectImage) {
+                return@withContext Preview(
+                    VideoMetadata("Image", UrlExtractor.extractHost(url), "", url, url),
+                    url, url, isPhoto = true
+                )
+            }
+            when {
+                UrlExtractor.isThreadsUrl(url) -> {
+                    val media = ThreadsExtractor.extract(url)
+                    if (media != null) {
+                        Preview(VideoMetadata(media.title, media.uploader, "", media.thumbnailUrl, url), url, media.videoUrl, false)
+                    } else {
+                        Preview(ytdlOrWebPreview(url, platform), url, null, false)
+                    }
+                }
+                UrlExtractor.isRedditUrl(url) -> {
+                    val canonical = RedditExtractor.resolveCanonicalUrl(url)
+                    val meta = ytdlPreview(canonical, platform)
+                    if (meta != null) {
+                        Preview(meta, canonical, null, false)
+                    } else {
+                        val media = RedditExtractor.extract(canonical)
+                        Preview(
+                            media?.let { VideoMetadata(it.title, it.uploader, durationText(it.durationSeconds.toLong()), it.thumbnailUrl, canonical) }
+                                ?: webPreview(canonical, platform),
+                            canonical, media?.bestStreamUrl, false
+                        )
+                    }
+                }
+                UrlExtractor.isLinkedInUrl(url) -> {
+                    val canonical = LinkedInExtractor.resolveCanonicalUrl(url)
+                    val meta = ytdlPreview(canonical, platform)
+                    if (meta != null) {
+                        Preview(meta, canonical, null, false)
+                    } else {
+                        val media = LinkedInExtractor.extract(canonical)
+                        Preview(
+                            media?.let { VideoMetadata(it.title, it.uploader, "", it.thumbnailUrl, canonical) }
+                                ?: webPreview(canonical, platform),
+                            canonical, media?.videoUrl, false
+                        )
+                    }
+                }
+                UrlExtractor.isPinterestUrl(url) -> {
+                    val canonical = PinterestExtractor.resolveCanonicalUrl(url)
+                    val pin = PinterestExtractor.extract(canonical)
+                    if (pin != null) {
+                        Preview(
+                            VideoMetadata(pin.title, pin.uploader, "", pin.thumbnailUrl, canonical),
+                            canonical,
+                            if (pin.isPhoto && pin.imageUrls.size > 1) null else pin.primaryUrl,
+                            pin.isPhoto
+                        )
+                    } else {
+                        Preview(ytdlOrWebPreview(canonical, platform), canonical, null, false)
+                    }
+                }
+                else -> Preview(ytdlOrWebPreview(url, platform), url, null, false)
+            }
         }
-        val info = YoutubeDL.getInstance().getInfo(request)
-        return VideoMetadata(
-            title = info.title ?: "Online Video",
-            uploader = info.uploader ?: platform,
-            durationText = if (info.duration > 0) "${info.duration}s" else "",
-            thumbnailUrl = info.thumbnail,
-            webUrl = url
-        )
+
+    private suspend fun ytdlOrWebPreview(url: String, platform: String): VideoMetadata? =
+        ytdlPreview(url, platform) ?: webPreview(url, platform)
+
+    private suspend fun ytdlPreview(url: String, platform: String): VideoMetadata? {
+        if (!BlinkCatchApp.ensureInitialized(applicationContext)) return null
+        return withTimeoutOrNull(YTDL_TIMEOUT_MS) {
+            runCatching {
+                runInterruptible(Dispatchers.IO) {
+                    val request = YoutubeDLRequest(url).apply {
+                        addOption("--no-playlist")
+                        addOption("--no-check-certificates")
+                        addOption("--no-warnings")
+                        addOption("--no-update")
+                        addOption("--socket-timeout", "15")
+                    }
+                    val info = EngineLock.useEngine { YoutubeDL.getInstance().getInfo(request) }
+                    VideoMetadata(
+                        title = info.title?.takeIf { it.isNotBlank() } ?: "$platform video",
+                        uploader = info.uploader ?: platform,
+                        durationText = durationText(info.duration.toLong()),
+                        thumbnailUrl = info.thumbnail,
+                        webUrl = url
+                    )
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun webPreview(url: String, platform: String): VideoMetadata? {
+        val result = HttpFetchUtils.fetchText(
+            url,
+            mapOf(
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept-Language" to "en-US,en;q=0.9"
+            )
+        ) ?: return null
+        if (result.statusCode !in 200..299 || result.body.isBlank()) return null
+        val og = OpenGraphParser.parse(result.body, result.finalUrl)
+        val title = og.title ?: return null
+        return VideoMetadata(title, og.siteName ?: platform, "", og.imageUrl, url)
+    }
+
+    private fun durationText(seconds: Long): String {
+        if (seconds <= 0) return ""
+        val h = seconds / 3600
+        val m = (seconds % 3600) / 60
+        val s = seconds % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    private companion object {
+        const val PREVIEW_TIMEOUT_MS = 25_000L
+        const val YTDL_TIMEOUT_MS = 18_000L
     }
 }

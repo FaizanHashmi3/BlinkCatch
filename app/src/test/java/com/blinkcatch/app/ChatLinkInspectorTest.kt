@@ -68,6 +68,16 @@ class ChatLinkInspectorTest {
     }
 
     @Test
+    fun inspect_extractsLinkFromAWholeShareMessage() {
+        val shared = "Check out this reel! https://www.instagram.com/reel/C9xyz123/?igsh=abc via Instagram"
+        val check = ChatLinkInspector.inspect(shared)
+        assertTrue(check is LinkCheck.Valid)
+        val valid = check as LinkCheck.Valid
+        assertEquals("Instagram", valid.platform)
+        assertEquals("https://www.instagram.com/reel/C9xyz123/?igsh=abc", valid.cleanUrl)
+    }
+
+    @Test
     fun inspect_rejectsLocalHosts() {
         assertTrue(ChatLinkInspector.inspect("http://localhost:8080/video.mp4") is LinkCheck.Invalid)
         assertTrue(ChatLinkInspector.inspect("http://192.168.1.5/media.mp4") is LinkCheck.Invalid)
@@ -98,6 +108,14 @@ class ChatLinkInspectorTest {
         val preview = OpenGraphParser.parse("<html><head><title>  Plain   Title </title></head></html>")
         assertEquals("Plain Title", preview.title)
         assertNull(preview.imageUrl)
+    }
+
+    @Test
+    fun openGraphParser_dropsSiteSuffixesAndPlaceholderTitles() {
+        assertNull(OpenGraphParser.parse("<title>- YouTube</title>").title)
+        assertNull(OpenGraphParser.parse("""<meta property="og:title" content="Instagram">""").title)
+        assertEquals("Me at the zoo", OpenGraphParser.parse("<title>Me at the zoo - YouTube</title>").title)
+        assertEquals("Cute cat", OpenGraphParser.parse("""<meta property="og:title" content="Cute cat | Pinterest">""").title)
     }
 
     @Test

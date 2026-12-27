@@ -42,12 +42,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -56,6 +58,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +76,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -92,23 +101,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.blinkcatch.app.R
+import com.blinkcatch.app.service.DownloadJobState
+import com.blinkcatch.app.service.DownloadTracker
+import com.blinkcatch.app.service.JobStatus
 import com.blinkcatch.app.utils.UrlExtractor
 
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel,
     onMenuClick: () -> Unit,
-    onProfileClick: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onGetApp: () -> Unit
+    onDownload: (String) -> Unit,
+    onOpenFile: (String) -> Unit,
+    onCancelJob: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val jobs by DownloadTracker.jobs.collectAsState()
     val listState = rememberLazyListState()
-    val lastMessageId = state.messages.lastOrNull()?.id
+    val lastMessage = state.messages.lastOrNull()
+    val lastJobStatus = (lastMessage as? ChatMessage.AssistantOptions)?.jobId?.let { jobs[it]?.status }
 
-    LaunchedEffect(state.messages.size, lastMessageId) {
+    // Keep the newest message's actions (download button / status) in view, including when
+    // the card grows because a download started or finished.
+    LaunchedEffect(state.messages.size, lastMessage, lastJobStatus) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
+            listState.animateScrollToItem(state.messages.size)
         }
     }
 
@@ -119,8 +136,7 @@ fun ChatScreen(
     ) {
         ChatTopBar(
             onMenuClick = onMenuClick,
-            onProfileClick = onProfileClick,
-            onGetApp = onGetApp
+            onOpenDownloads = onOpenDownloads
         )
 
         Box(
@@ -161,9 +177,13 @@ fun ChatScreen(
                     items(state.messages, key = { it.id }) { message ->
                         MessageItem(
                             message = message,
+                            job = (message as? ChatMessage.AssistantOptions)?.jobId?.let { jobs[it] },
                             onSelectOption = viewModel::selectOption,
-                            onDownload = viewModel::startDownload,
-                            onOpenDownloads = onOpenDownloads
+                            onDownload = onDownload,
+                            onOpenDownloads = onOpenDownloads,
+                            onOpenFile = onOpenFile,
+                            onCancelJob = onCancelJob,
+                            onRetry = viewModel::resetDownload
                         )
                     }
                     item(key = "bottom-spacer") {
@@ -189,8 +209,7 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     onMenuClick: () -> Unit,
-    onProfileClick: () -> Unit,
-    onGetApp: () -> Unit
+    onOpenDownloads: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -199,91 +218,58 @@ private fun ChatTopBar(
             .height(64.dp)
             .padding(horizontal = 10.dp)
     ) {
+        IconButton(
+            onClick = onMenuClick,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(44.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Menu,
+                contentDescription = "Open menu",
+                tint = ChatColors.TextPrimary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onMenuClick)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onMenuClick,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Menu,
-                    contentDescription = "Open menu",
-                    tint = ChatColors.TextPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            Icon(
+                painter = painterResource(id = R.drawable.ic_lanv_logo),
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = "Lanv AI",
+                color = ChatColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            )
+        }
 
-            Row(
-                modifier = Modifier.clickable(onClick = onProfileClick)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Lanv AI",
-                    color = ChatColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = ChatColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ChatColors.SurfaceElevated)
-                        .border(1.dp, ChatColors.Primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onProfileClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_faizit_logo),
-                        contentDescription = "Lanv AI",
-                        tint = Color.Unspecified,
-                        modifier = Modifier
-                            .fillMaxSize(0.78f)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ChatColors.PrimaryGradient)
-                        .clickable(onClick = onGetApp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Get App",
-                            color = Color.Black,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+        IconButton(
+            onClick = onOpenDownloads,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(44.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = "Downloads",
+                tint = ChatColors.TextPrimary,
+                modifier = Modifier.size(23.dp)
+            )
         }
     }
 }
@@ -354,9 +340,13 @@ private fun EmptyHero() {
 @Composable
 private fun MessageItem(
     message: ChatMessage,
+    job: DownloadJobState?,
     onSelectOption: (String, String) -> Unit,
     onDownload: (String) -> Unit,
-    onOpenDownloads: () -> Unit
+    onOpenDownloads: () -> Unit,
+    onOpenFile: (String) -> Unit,
+    onCancelJob: (String) -> Unit,
+    onRetry: (String) -> Unit
 ) {
     when (message) {
         is ChatMessage.User -> UserMessage(message)
@@ -367,8 +357,13 @@ private fun MessageItem(
         is ChatMessage.AssistantError -> AssistantErrorCard(message)
         is ChatMessage.AssistantOptions -> AssistantOptionsCard(
             message = message,
+            job = job,
             onSelectOption = onSelectOption,
-            onDownload = onDownload
+            onDownload = onDownload,
+            onOpenFile = onOpenFile,
+            onOpenDownloads = onOpenDownloads,
+            onCancelJob = onCancelJob,
+            onRetry = onRetry
         )
     }
 }
@@ -445,7 +440,7 @@ private fun ChatAvatar(size: Dp) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(id = R.drawable.ic_faizit_logo),
+            painter = painterResource(id = R.drawable.ic_lanv_logo),
             contentDescription = null,
             tint = Color.Unspecified,
             modifier = Modifier
@@ -691,8 +686,13 @@ private fun AssistantNoticeCard(
 @Composable
 private fun AssistantOptionsCard(
     message: ChatMessage.AssistantOptions,
+    job: DownloadJobState?,
     onSelectOption: (String, String) -> Unit,
-    onDownload: (String) -> Unit
+    onDownload: (String) -> Unit,
+    onOpenFile: (String) -> Unit,
+    onOpenDownloads: () -> Unit,
+    onCancelJob: (String) -> Unit,
+    onRetry: (String) -> Unit
 ) {
     AssistantRow {
         PreviewCard(message)
@@ -738,10 +738,141 @@ private fun AssistantOptionsCard(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        when (message.downloadState) {
-            ChatDownloadState.STARTED -> StartedRow()
-            else -> DownloadButton(message = message, onDownload = onDownload)
+        if (message.downloadState == ChatDownloadState.STARTED && message.jobId != null) {
+            JobStatusCard(
+                job = job,
+                onOpenFile = onOpenFile,
+                onOpenDownloads = onOpenDownloads,
+                onCancel = { onCancelJob(message.jobId) },
+                onRetry = { onRetry(message.id) }
+            )
+        } else {
+            DownloadButton(message = message, onDownload = onDownload)
         }
+    }
+}
+
+@Composable
+private fun JobStatusCard(
+    job: DownloadJobState?,
+    onOpenFile: (String) -> Unit,
+    onOpenDownloads: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit
+) {
+    val status = job?.status ?: JobStatus.QUEUED
+    val accent = when (status) {
+        JobStatus.DONE -> ChatColors.Success
+        JobStatus.FAILED -> ChatColors.Error
+        JobStatus.CANCELLED -> ChatColors.TextMuted
+        else -> ChatColors.Primary
+    }
+    val shape = RoundedCornerShape(14.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(accent.copy(alpha = 0.08f))
+            .border(1.dp, accent.copy(alpha = 0.3f), shape)
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when (status) {
+                JobStatus.DONE -> Icon(Icons.Default.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
+                JobStatus.FAILED -> Icon(Icons.Default.ErrorOutline, null, tint = accent, modifier = Modifier.size(18.dp))
+                JobStatus.CANCELLED -> Icon(Icons.Default.Close, null, tint = accent, modifier = Modifier.size(18.dp))
+                else -> CircularProgressIndicator(modifier = Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
+            }
+            Spacer(modifier = Modifier.width(9.dp))
+            Text(
+                text = when (status) {
+                    JobStatus.QUEUED -> "Waiting to start…"
+                    JobStatus.RUNNING -> "Downloading"
+                    JobStatus.DONE -> "Saved to Downloads/Lanv AI"
+                    JobStatus.FAILED -> "Download failed"
+                    JobStatus.CANCELLED -> "Download cancelled"
+                },
+                color = ChatColors.TextPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (status == JobStatus.RUNNING && (job?.statusText?.isNotBlank() == true)) {
+                Text(
+                    text = job.statusText,
+                    color = ChatColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (job?.isActive != false) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val progress = job?.progress ?: -1
+            if (progress in 0..100) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                    color = ChatColors.Primary,
+                    trackColor = ChatColors.Border
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                    color = ChatColors.Primary,
+                    trackColor = ChatColors.Border
+                )
+            }
+        }
+
+        if (status == JobStatus.FAILED && !job?.error.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = job?.error.orEmpty(),
+                color = ChatColors.TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (status) {
+                JobStatus.QUEUED, JobStatus.RUNNING ->
+                    SmallActionButton("Cancel", primary = false, onClick = onCancel)
+                JobStatus.DONE -> {
+                    val path = job?.savedPaths?.firstOrNull()
+                    if (path != null) SmallActionButton("Open", primary = true) { onOpenFile(path) }
+                    SmallActionButton("All downloads", primary = false, onClick = onOpenDownloads)
+                }
+                JobStatus.FAILED, JobStatus.CANCELLED ->
+                    SmallActionButton("Try again", primary = true, onClick = onRetry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallActionButton(label: String, primary: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .then(
+                if (primary) Modifier.background(ChatColors.PrimaryGradient)
+                else Modifier.background(ChatColors.Surface).border(1.dp, ChatColors.Border, shape)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (primary) Color.Black else ChatColors.TextPrimary,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -956,37 +1087,6 @@ private fun DownloadButton(
     }
 }
 
-@Composable
-private fun StartedRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ChatColors.Success.copy(alpha = 0.1f))
-            .border(
-                width = 1.dp,
-                color = ChatColors.Success.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(14.dp)
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Default.CheckCircle,
-            contentDescription = null,
-            tint = ChatColors.Success,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "Download started — check your notifications.",
-            color = ChatColors.Success,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
 private fun optionIcon(option: ChatOption): ImageVector {
     return when {
         option.isPhoto -> Icons.Default.Image
@@ -1094,7 +1194,7 @@ private fun Composer(
                     if (canClear) {
                         DropdownMenuItem(
                             text = { Text("Clear conversation") },
-                            leadingIcon = { Icon(Icons.Default.ErrorOutline, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
                             onClick = {
                                 plusMenuOpen = false
                                 onClearChat()
@@ -1109,7 +1209,19 @@ private fun Composer(
                 onValueChange = onInputChange,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 2.dp, vertical = 10.dp),
+                    .padding(horizontal = 2.dp, vertical = 10.dp)
+                    .onPreviewKeyEvent { event ->
+                        // Hardware keyboards: Enter sends, Shift+Enter adds a new line.
+                        if (event.key == Key.Enter && !event.isShiftPressed) {
+                            if (event.type == KeyEventType.KeyDown && canSend) {
+                                onSend()
+                                focusManager.clearFocus()
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    },
                 textStyle = TextStyle(
                     color = ChatColors.TextPrimary,
                     fontSize = 15.sp,
@@ -1119,7 +1231,8 @@ private fun Composer(
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Send,
-                    keyboardType = KeyboardType.Text
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrect = false
                 ),
                 keyboardActions = KeyboardActions(
                     onSend = {
@@ -1133,7 +1246,7 @@ private fun Composer(
                     Box {
                         if (input.isBlank()) {
                             Text(
-                                text = "Tell me what you need or paste a link...",
+                                text = "Paste a video, reel or pin link…",
                                 color = ChatColors.TextMuted,
                                 fontSize = 15.sp,
                                 maxLines = 2

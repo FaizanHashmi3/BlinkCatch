@@ -1,54 +1,75 @@
-# ⚡ Lanv AI - Ultra-Fast 1-Tap Media Downloader for Android
+# Lanv AI — media downloader for Android + web
 
-**Lanv AI** is a high-performance, privacy-first Android application that enables instant, 1-tap video and audio extraction from **YouTube, Instagram Reels, Pinterest (videos & photos), Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook**, and web video sources directly via Android's native Share Sheet without switching apps.
+Paste a link (or tap **Share → Lanv AI** in any app) and save videos, photos and MP3s from YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest, Threads, LinkedIn and more.
 
-Built and architected by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) • [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03) • `mdfaizanhashmi3@gmail.com`).
+Built by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) · [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03)).
 
----
+## What's in this repo
 
-## 🌟 Key Features
+| Path | What it is |
+| --- | --- |
+| `app/` | Android app (Kotlin, Jetpack Compose, on-device yt-dlp + FFmpeg) |
+| `docs/` | The website — **edit only this copy** |
+| `website/`, `website/docs/` | Auto-synced copies of `docs/` (for older Netlify settings). Never edit by hand |
+| `scripts/` | Helper scripts (sync website, set domain, create signing key) |
+| `tests/web/` | End-to-end browser tests for the website |
 
-1. **Native Share Sheet Integration (`ACTION_SEND`)**:
-   - Tap "Share" on any video or pin in Instagram, YouTube, Pinterest, X, or TikTok.
-   - Select **Lanv AI**.
-   - A lightweight, transparent bottom sheet appears directly over the video player.
+## How downloading works
 
-2. **Multi-Resolution & Format Extractor**:
-   - Pick between **1080p Full HD**, **720p HD**, **480p SD**, or **Studio MP3 Audio**.
-   - Live thumbnail, creator attribution, and platform recognition.
+**Android app** — everything runs on the phone, no server:
 
-3. **Background Foreground Download Service**:
-   - Runs in the background with persistent notification progress (Speed & ETA).
-   - Once finished, files are indexed into **Gallery / Google Photos / Downloads / Lanv AI** via Android `MediaScannerConnection`.
+- The chat checks the link, shows a preview and quality options (1080p / 720p / 480p / MP3 / photo).
+- `DownloadService` downloads one job at a time in the background with a notification (Cancel button), shows live progress in the chat, and saves to **Downloads/Lanv AI** (visible in the gallery).
+- If a site changes, the app updates its yt-dlp engine automatically (daily, and after a failed download).
 
-4. **Zero Server Footprint (On-Device Extraction Engine)**:
-   - Uses `youtubedl-android` (modern `yt-dlp` wrapper) with bundled FFmpeg.
-   - Executes directly on the user's phone via residential mobile IP — zero server hosting costs, zero rate limits, and 100% private.
+**Website** — static, free to host, no backend:
 
-5. **Over-The-Air Engine Updates**:
-   - In-app refresh button to update `yt-dlp` extraction rules if platforms update their layouts.
+- On **Android**, *Download* opens the Lanv AI app with the link and quality filled in (`lanvai://download?url=…&quality=…`). If the app isn't installed, the APK downloads instead.
+- On **desktop / iPhone**, *Download* opens [cobalt.tools](https://cobalt.tools) (free, open-source) with the link prefilled, and the download starts there. Threads/LinkedIn need the app.
+- Direct image links download right in the browser.
 
----
+## Deploying the website (Netlify)
 
-## 🚀 How to Build the APK using GitHub Actions
-
-1. Push this repository to GitHub under `FaizanHashmi3/BlinkCatch`:
+1. Netlify → *Add new site* → import this repo. Leave the build command empty; publish directory `docs` (already set in `netlify.toml`).
+2. Buy your domain and add it in Netlify → *Domain management*.
+3. Run once, then commit and push:
    ```bash
-   git add .
-   git commit -m "feat: Lanv AI release"
-   git push -u origin main
+   node scripts/set-domain.js https://your-domain.com
    ```
+   This fills in the canonical URL, social-share image, sitemap and robots.txt.
 
-2. Go to your GitHub repository -> Click on the **Actions** tab.
-3. The **"Build Lanv AI APK"** workflow runs automatically.
-4. Once completed, download **`LanvAI-arm64-APK`** from Artifacts (or [Releases](https://github.com/FaizanHashmi3/BlinkCatch/releases)) and install it on your device!
+After editing anything in `docs/`, run `node scripts/sync-website.js` (CI fails if you forget).
 
----
+Handy short links (in `docs/_redirects`): `your-domain.com/download` and `/LanvAI.apk` always serve the newest APK.
 
-## 🌐 Official Marketing Website
+## Building the app
 
-The official marketing website and live simulator is located in `/docs` (or `/website`) and ready for GitHub Pages hosting.
-- **Creator**: Faizan Hashmi
-- **LinkedIn**: [faizan-hashmi03](https://www.linkedin.com/in/faizan-hashmi03)
-- **GitHub**: [FaizanHashmi3](https://github.com/FaizanHashmi3)
-- **Contact**: `mdfaizanhashmi3@gmail.com`
+Every push to `main` runs the tests, builds the APK and publishes it as a GitHub Release tagged `v<versionName>`.
+The website always links to `releases/latest/download/LanvAI.apk`, so new builds go live automatically.
+
+**Before each new release**, bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
+
+### Release signing (do this once — important)
+
+Android only installs an update if it's signed with the same key as the installed app. Without a fixed key,
+every CI build gets a random debug key and users have to uninstall to update.
+
+1. Create the key (needs a JDK):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\create-signing-key.ps1
+   ```
+2. Open `%USERPROFILE%\LanvAI-signing\SECRETS.txt` and add the 4 secrets to GitHub (repo → Settings → Secrets and variables → Actions).
+3. **Back up that folder.** Lose it and you can never update the app for existing users.
+
+Note: people who installed an older debug build (v1.0.0) must uninstall it once before installing the first signed release.
+
+### Local build
+
+```bash
+gradle testDebugUnitTest assembleDebug     # Gradle 8.5, JDK 17, Android SDK 34
+cd tests/web && npm install && node e2e.js  # website tests (needs Google Chrome)
+```
+
+## Legal
+
+Only download content you own or have permission to save. DRM/paid platforms (Netflix, Prime Video, Disney+, Hotstar, Spotify, …) are blocked on purpose.

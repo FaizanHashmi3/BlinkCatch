@@ -1,4 +1,4 @@
-name: Build Lanv AI APK
+name: Build Lanv AI
 
 on:
   push:
@@ -11,57 +11,108 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  website:
+    name: Website tests
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check website copies are in sync
+        run: |
+          node scripts/sync-website.js
+          git diff --exit-code -- website || (echo "::error::website/ is out of sync with docs/. Run: node scripts/sync-website.js" && exit 1)
+
+      - name: Run end-to-end browser tests
+        working-directory: tests/web
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --no-audit --no-fund
+          node e2e.js ../../docs
+
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.5
 
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --stacktrace
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Read app version
+        id: version
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare Named Lanv AI APK
+      - name: Restore release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LANV_KEYSTORE_BASE64 }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LanvAI.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/lanv-release.jks"
+            echo "file=$RUNNER_TEMP/lanv-release.jks" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::LANV_KEYSTORE_BASE64 secret not set - building a debug-signed APK. Users won't be able to update between builds. See README > Release signing."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed release APK
+        if: steps.keystore.outputs.signed == 'true'
+        env:
+          LANV_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
+          LANV_KEYSTORE_PASSWORD: ${{ secrets.LANV_KEYSTORE_PASSWORD }}
+          LANV_KEY_ALIAS: ${{ secrets.LANV_KEY_ALIAS }}
+          LANV_KEY_PASSWORD: ${{ secrets.LANV_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk LanvAI.apk
+
+      - name: Build debug APK (no signing key configured)
+        if: steps.keystore.outputs.signed != 'true'
+        run: |
+          gradle assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk LanvAI.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LanvAI-arm64-APK
-          path: app/build/outputs/apk/debug/LanvAI.apk
+          name: LanvAI-${{ steps.version.outputs.name }}
+          path: LanvAI.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "Lanv AI v1.0.0 Release"
+          tag_name: v${{ steps.version.outputs.name }}
+          name: "Lanv AI v${{ steps.version.outputs.name }}"
+          make_latest: true
           body: |
-            ### ⚡ Lanv AI v1.0.0 - 1-Tap Media Downloader for Android
-            - Native Android Share Sheet (`ACTION_SEND`) overlay
-            - On-Device `yt-dlp` & FFmpeg extraction engine
-            - Supports Instagram Reels, YouTube Shorts, Pinterest (videos & photos), Reddit, Threads, LinkedIn, X (Twitter), TikTok, Facebook
-            - Architecture: `arm64-v8a` (~34.8 MB)
-            - Gallery & MediaStore auto-indexing
-          files: |
-            app/build/outputs/apk/debug/LanvAI.apk
-            app/build/outputs/apk/debug/app-debug.apk
+            ### Lanv AI v${{ steps.version.outputs.name }} — media downloader for Android
+            Download **LanvAI.apk** below and open it to install.
+
+            - Paste a link in the chat, or tap **Share → Lanv AI** in any app
+            - YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest (video & photo), Threads, LinkedIn and more
+            - HD video (1080p / 720p / 480p), MP3 audio and original photos
+            - Files are saved to **Downloads/Lanv AI** and show up in your gallery
+          files: LanvAI.apk
           draft: false
           prerelease: false
         env:
