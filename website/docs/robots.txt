@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://lanvaai.netlify.app/sitemap.xml
