@@ -1,9 +1,10 @@
 # Used only if the site is served by Netlify. The site now lives on GitHub Pages,
 # so old Netlify links forward there (APK links still go straight to the newest release).
-/LanvAI.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
-/app.apk        https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
-/download       https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
-/FaizIt.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
-/FyezAI.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
-/app-debug.apk  https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LanvAI.apk  302!
+/LANVAI.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/LanvAI.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/app.apk        https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/download       https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/FaizIt.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/FyezAI.apk     https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
+/app-debug.apk  https://github.com/FaizanHashmi3/BlinkCatch/releases/latest/download/LANVAI.apk  302!
 /*              https://lanvai.in/:splat  301!

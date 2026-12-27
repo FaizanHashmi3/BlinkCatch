@@ -1,6 +1,6 @@
 {
-  "name": "Lanv AI — Media Downloader",
-  "short_name": "Lanv AI",
+  "name": "LANV AI — Media Downloader",
+  "short_name": "LANV AI",
   "description": "Download videos, photos and MP3 from any public link.",
   "start_url": "./",
   "scope": "./",

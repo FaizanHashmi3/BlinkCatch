@@ -21,6 +21,10 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 html, body {
   height: 100%;
   margin: 0;
@@ -41,6 +45,13 @@ button, textarea, input, a {
 
 button {
   cursor: pointer;
+}
+
+button, a, summary, .brand-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
 }
 
 .app-shell {
@@ -78,9 +89,14 @@ button {
   transition: background 0.15s ease;
 }
 
-.icon-btn:hover,
 .icon-btn:focus-visible {
   background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 .icon-btn:focus-visible {
@@ -89,6 +105,7 @@ button {
 }
 
 .brand-btn {
+  transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
   justify-self: center;
   display: inline-flex;
   align-items: center;
@@ -100,9 +117,14 @@ button {
   border-radius: 10px;
 }
 
-.brand-btn:hover,
 .brand-btn:focus-visible {
   background: rgba(255, 255, 255, 0.05);
+}
+
+@media (hover: hover) {
+  .brand-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
 }
 
 .brand-btn:focus-visible {
@@ -772,9 +794,11 @@ button {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
+@media (hover: hover) {
 .secondary-btn:hover {
   border-color: rgba(0, 163, 255, 0.55);
   background: rgba(0, 163, 255, 0.06);
+}
 }
 
 .secondary-btn svg { color: var(--gold); }
@@ -873,10 +897,16 @@ button {
   justify-content: center;
 }
 
-.plus-btn:hover,
 .plus-btn:focus-visible {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
+}
+
+@media (hover: hover) {
+  .plus-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+  }
 }
 
 .plus-menu {
@@ -908,9 +938,14 @@ button {
   text-align: left;
 }
 
-.menu-option:hover,
 .menu-option:focus-visible {
   background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  .menu-option:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 .menu-option svg { color: var(--text-secondary); flex: 0 0 auto; }
@@ -998,9 +1033,15 @@ button {
   z-index: 90;
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
 }
 
-.drawer-backdrop[hidden] { display: none; }
+.drawer-backdrop.show {
+  opacity: 1;
+  pointer-events: auto;
+}
 
 .drawer {
   position: fixed;
@@ -1076,9 +1117,14 @@ button {
   cursor: pointer;
 }
 
-.drawer-item:hover,
 .drawer-item:focus-visible {
   background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  .drawer-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 .drawer-item svg {
@@ -1199,9 +1245,9 @@ button {
 }
 
 @media (max-width: 360px) {
-  .get-app-btn span { display: none; }
-  .get-app-btn { padding: 0 11px; }
+  .get-app-btn { padding: 0 10px; font-size: 12px; gap: 5px; }
   .brand-logo { display: none; }
+  .brand-name { font-size: 16px; }
 
   .hero {
     padding-left: 20px;
@@ -1231,4 +1277,14 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ---------- Press feedback (touch) ---------- */
+.brand-btn:active,
+.icon-btn:active,
+.drawer-item:active,
+.menu-option:active,
+.plus-btn:active {
+  opacity: 0.7;
+  transform: scale(0.97);
 }
