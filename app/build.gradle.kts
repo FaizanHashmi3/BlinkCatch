@@ -12,8 +12,9 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 4
+        versionName = "1.2.0"
         // `-PtestVersionName=1.0.0` lets the in-app updater be tested against the real latest release.
-        versionName = (project.findProperty("testVersionName") as String?) ?: "1.2.0"
+        (project.findProperty("testVersionName") as String?)?.let { versionName = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
