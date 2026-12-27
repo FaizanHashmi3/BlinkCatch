@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://faizanhashmi3.github.io/BlinkCatch/sitemap.xml
+Sitemap: https://lanvai.in/sitemap.xml
