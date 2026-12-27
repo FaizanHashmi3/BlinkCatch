@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Lanv AI — Download videos, photos &amp; MP3 from any link</title>
-  <meta name="description" content="Free video downloader for YouTube, Instagram Reels, TikTok, X, Facebook, Reddit, Pinterest and more. Paste a link and save HD video, photos or MP3. 1-tap Android app.">
+  <title>Lanv AI — Free Video Downloader for Instagram, YouTube &amp; more</title>
+  <meta name="description" content="Lanv AI (LanvAI) is a free video downloader. Download Instagram Reels, YouTube videos &amp; Shorts, Pinterest, X, Facebook and Reddit videos in HD, or save as MP3. Free Android app, no sign-up.">
+  <meta name="application-name" content="Lanv AI">
+  <meta name="apple-mobile-web-app-title" content="Lanv AI">
   <meta name="theme-color" content="#0A0A0C">
   <meta name="color-scheme" content="dark">
   <!-- site-url:start (run `node scripts/set-domain.js https://your-domain.com`) -->
@@ -37,12 +39,51 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Lanv AI",
-    "operatingSystem": "Android, Web",
-    "applicationCategory": "MultimediaApplication",
-    "description": "Download videos, photos and MP3 from YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest and more.",
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://lanvai.in/#website",
+        "url": "https://lanvai.in/",
+        "name": "Lanv AI",
+        "alternateName": ["LanvAI", "Lanv", "lanvai.in"]
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://lanvai.in/#org",
+        "name": "Lanv AI",
+        "url": "https://lanvai.in/",
+        "logo": "https://lanvai.in/icon-512.png",
+        "sameAs": ["https://github.com/FaizanHashmi3/BlinkCatch"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Lanv AI",
+        "alternateName": "LanvAI",
+        "url": "https://lanvai.in/",
+        "operatingSystem": "Android",
+        "applicationCategory": "MultimediaApplication",
+        "downloadUrl": "https://lanvai.in/download/",
+        "image": "https://lanvai.in/og-image.png",
+        "description": "Free video downloader for Instagram Reels, YouTube, Pinterest, X, Facebook and Reddit. Save HD video, photos or MP3.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
+        "publisher": { "@id": "https://lanvai.in/#org" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          { "@type": "Question", "name": "What is Lanv AI?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Lanv AI is a free video downloader. Paste a link from Instagram, YouTube, Pinterest, X, Facebook or Reddit and save the video in HD, the audio as MP3, or the original photo." } },
+          { "@type": "Question", "name": "Is Lanv AI free?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Lanv AI is completely free, with no sign-up and no watermark." } },
+          { "@type": "Question", "name": "How do I download Instagram Reels with Lanv AI?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Copy the reel link from Instagram, paste it into Lanv AI, choose a quality and tap Download. In the Android app you can also tap Share → Lanv AI directly from Instagram." } },
+          { "@type": "Question", "name": "Where are downloaded videos saved?",
+            "acceptedAnswer": { "@type": "Answer", "text": "The Android app saves files to Downloads/Lanv AI, and they appear in your gallery and music apps." } },
+          { "@type": "Question", "name": "Can Lanv AI download from Netflix or Spotify?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. DRM-protected and paid platforms such as Netflix, Prime Video, Disney+ Hotstar and Spotify are not supported." } }
+        ]
+      }
+    ]
   }
   </script>
 </head>
@@ -89,6 +130,38 @@
         <div class="hero-sparkles" aria-hidden="true">
           <span class="sparkle sparkle-lg"></span>
           <span class="sparkle sparkle-sm"></span>
+        </div>
+      </section>
+
+      <section class="info" id="infoState" aria-labelledby="aboutTitle">
+        <div class="info-inner">
+          <h2 id="aboutTitle">Lanv AI — free video downloader</h2>
+          <p>Lanv AI (LanvAI) downloads videos, photos and audio from the apps you already use. Paste a link and save Instagram Reels, YouTube videos and Shorts, Pinterest pins, X (Twitter), Facebook and Reddit videos in 1080p, 720p or 480p — or keep just the audio as MP3. It's free, needs no sign-up and adds no watermark.</p>
+
+          <h2>How to download a video</h2>
+          <ol class="info-steps">
+            <li><strong>Copy the link</strong> — tap Share → Copy link on the reel, video or pin.</li>
+            <li><strong>Paste it in Lanv AI</strong> — in the box below, or in the Android app.</li>
+            <li><strong>Pick a quality and tap Download</strong> — HD video, MP3 audio or the original photo.</li>
+          </ol>
+
+          <h2>Supported platforms</h2>
+          <ul class="info-chips">
+            <li>Instagram Reels</li><li>YouTube &amp; Shorts</li><li>Pinterest</li><li>X (Twitter)</li>
+            <li>Facebook</li><li>Reddit</li><li>Threads</li><li>LinkedIn</li><li>SoundCloud</li>
+          </ul>
+
+          <h2>Lanv AI for Android</h2>
+          <p>The Lanv AI app downloads in one tap from any app's Share menu and saves files straight to your gallery (Downloads/Lanv AI). <a href="https://lanvai.in/download/">Download the free Android app</a>.</p>
+
+          <h2>Frequently asked questions</h2>
+          <details><summary>What is Lanv AI?</summary><p>Lanv AI is a free video downloader. Paste a link from Instagram, YouTube, Pinterest, X, Facebook or Reddit and save the video in HD, the audio as MP3, or the original photo.</p></details>
+          <details><summary>Is Lanv AI free?</summary><p>Yes. Lanv AI is completely free, with no sign-up and no watermark.</p></details>
+          <details><summary>How do I download Instagram Reels with Lanv AI?</summary><p>Copy the reel link from Instagram, paste it into Lanv AI, choose a quality and tap Download. In the Android app you can also tap Share → Lanv AI directly from Instagram.</p></details>
+          <details><summary>Where are downloaded videos saved?</summary><p>The Android app saves files to Downloads/Lanv AI, and they appear in your gallery and music apps.</p></details>
+          <details><summary>Can Lanv AI download from Netflix or Spotify?</summary><p>No. DRM-protected and paid platforms such as Netflix, Prime Video, Disney+ Hotstar and Spotify are not supported.</p></details>
+
+          <p class="info-foot">© Lanv AI · lanvai.in · Only download content you have the right to save.</p>
         </div>
       </section>
 

@@ -71,8 +71,11 @@
     }, 3200);
   }
 
+  var infoEl = document.getElementById('infoState');
+
   function showConversation() {
     if (heroEl) heroEl.hidden = true;
+    if (infoEl) infoEl.hidden = true;
     if (messagesEl) messagesEl.classList.add('has-messages');
     updateSendState();
   }
@@ -83,6 +86,7 @@
       messagesEl.classList.remove('has-messages');
     }
     if (heroEl) heroEl.hidden = false;
+    if (infoEl) infoEl.hidden = false;
     if (inputEl) {
       inputEl.value = '';
       resizeInput();
