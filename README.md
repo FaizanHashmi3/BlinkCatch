@@ -1,6 +1,6 @@
-# Lanv AI — media downloader for Android + web
+# LANV AI — media downloader for Android + web
 
-Paste a link (or tap **Share → Lanv AI** in any app) and save videos, photos and MP3s from YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest, Threads, LinkedIn and more.
+Paste a link (or tap **Share → LANV AI** in any app) and save videos, photos and MP3s from YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest, Threads, LinkedIn and more.
 
 Built by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) · [LinkedIn](https://www.linkedin.com/in/faizan-hashmi03)).
 
@@ -19,12 +19,12 @@ Built by **Faizan Hashmi** ([@FaizanHashmi3](https://github.com/FaizanHashmi3) �
 **Android app** — everything runs on the phone, no server:
 
 - The chat checks the link, shows a preview and quality options (1080p / 720p / 480p / MP3 / photo).
-- `DownloadService` downloads one job at a time in the background with a notification (Cancel button), shows live progress in the chat, and saves to **Downloads/Lanv AI** (visible in the gallery).
+- `DownloadService` downloads one job at a time in the background with a notification (Cancel button), shows live progress in the chat, and saves to **Downloads/LANV AI** (visible in the gallery).
 - If a site changes, the app updates its yt-dlp engine automatically (daily, and after a failed download).
 
 **Website** — static, free to host, no backend:
 
-- On **Android**, *Download* opens the Lanv AI app with the link and quality filled in (`lanvai://download?url=…&quality=…`). If the app isn't installed, the APK downloads instead.
+- On **Android**, *Download* opens the LANV AI app with the link and quality filled in (`lanvai://download?url=…&quality=…`). If the app isn't installed, the APK downloads instead.
 - On **desktop / iPhone**, *Download* opens [cobalt.tools](https://cobalt.tools) (free, open-source) with the link prefilled, and the download starts there. Threads/LinkedIn need the app.
 - Direct image links download right in the browser.
 
@@ -43,12 +43,12 @@ To use your own domain:
 
 After editing anything in `docs/`, run `node scripts/sync-website.js` (CI fails if you forget).
 
-Handy short links (in `docs/_redirects`): `your-domain.com/download` and `/LanvAI.apk` always serve the newest APK.
+Handy short links (in `docs/_redirects`): `your-domain.com/download` and `/LANVAI.apk` always serve the newest APK.
 
 ## Building the app
 
 Every push to `main` runs the tests, builds the APK and publishes it as a GitHub Release tagged `v<versionName>`.
-The website always links to `releases/latest/download/LanvAI.apk`, so new builds go live automatically.
+The website always links to `releases/latest/download/LANVAI.apk`, so new builds go live automatically.
 
 **Before each new release**, bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
 

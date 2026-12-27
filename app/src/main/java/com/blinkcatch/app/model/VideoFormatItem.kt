@@ -8,14 +8,6 @@ data class VideoFormatItem(
     val isAudioOnly: Boolean = false
 )
 
-data class VideoMetadata(
-    val title: String,
-    val uploader: String,
-    val durationText: String,
-    val thumbnailUrl: String?,
-    val webUrl: String
-)
-
 object FormatPresets {
     val photoFormat = VideoFormatItem(
         id = "photo",
@@ -24,31 +16,24 @@ object FormatPresets {
         formatSpec = "photo"
     )
 
-    val defaultFormats = listOf(
-        VideoFormatItem(
-            id = "1080p",
-            label = "1080p Full HD",
-            description = "High quality video",
-            formatSpec = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-        ),
-        VideoFormatItem(
-            id = "720p",
-            label = "720p HD",
-            description = "Fast download, great quality",
-            formatSpec = "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-        ),
-        VideoFormatItem(
-            id = "480p",
-            label = "480p SD",
-            description = "Saves mobile data",
-            formatSpec = "bestvideo[height<=480]+bestaudio/best[height<=480]/best"
-        ),
-        VideoFormatItem(
-            id = "audio",
-            label = "Audio Only (MP3)",
-            description = "Extract audio only",
-            formatSpec = "bestaudio/best",
-            isAudioOnly = true
-        )
+    /**
+     * One-tap default. Capped at 1080p because higher YouTube streams are VP9/AV1 only, which many
+     * phones and gallery apps can't play; the service also prefers H.264 + AAC.
+     */
+    val bestFormat = VideoFormatItem(
+        id = "best",
+        label = "Best quality",
+        description = "Highest quality up to 1080p HD",
+        formatSpec = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
     )
+
+    val audioFormat = VideoFormatItem(
+        id = "audio",
+        label = "MP3",
+        description = "Audio only",
+        formatSpec = "bestaudio/best",
+        isAudioOnly = true
+    )
+
+    val defaultFormats = listOf(bestFormat, audioFormat)
 }

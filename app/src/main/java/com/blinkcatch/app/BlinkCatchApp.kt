@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import android.util.Log
 import com.blinkcatch.app.service.EngineLock
+import com.blinkcatch.app.utils.DownloadHistory
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CompletableDeferred
@@ -21,7 +22,7 @@ class BlinkCatchApp : Application() {
         const val CHANNEL_ID = "lanv_downloads"
         /** Ongoing progress — low importance so it never buzzes. */
         const val CHANNEL_PROGRESS_ID = "lanv_download_progress"
-        private const val TAG = "LanvAI"
+        private const val TAG = "LANVAI"
 
         private val initDeferred = CompletableDeferred<Boolean>()
         private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -56,6 +57,7 @@ class BlinkCatchApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        DownloadHistory.init(this)
         createNotificationChannels()
         start(applicationContext)
     }

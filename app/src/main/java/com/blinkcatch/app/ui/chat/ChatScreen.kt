@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,7 @@ fun ChatScreen(
     viewModel: ChatViewModel,
     onMenuClick: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onDownload: (String) -> Unit,
+    onDownload: (messageId: String, optionId: String?) -> Unit,
     onOpenFile: (String) -> Unit,
     onCancelJob: (String) -> Unit
 ) {
@@ -178,12 +179,10 @@ fun ChatScreen(
                         MessageItem(
                             message = message,
                             job = (message as? ChatMessage.AssistantOptions)?.jobId?.let { jobs[it] },
-                            onSelectOption = viewModel::selectOption,
                             onDownload = onDownload,
                             onOpenDownloads = onOpenDownloads,
                             onOpenFile = onOpenFile,
-                            onCancelJob = onCancelJob,
-                            onRetry = viewModel::resetDownload
+                            onCancelJob = onCancelJob
                         )
                     }
                     item(key = "bottom-spacer") {
@@ -235,8 +234,11 @@ private fun ChatTopBar(
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onMenuClick)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onMenuClick
+                )
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -250,7 +252,7 @@ private fun ChatTopBar(
             )
             Spacer(modifier = Modifier.width(7.dp))
             Text(
-                text = "Lanv AI",
+                text = "LANV AI",
                 color = ChatColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -341,12 +343,10 @@ private fun EmptyHero() {
 private fun MessageItem(
     message: ChatMessage,
     job: DownloadJobState?,
-    onSelectOption: (String, String) -> Unit,
-    onDownload: (String) -> Unit,
+    onDownload: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenFile: (String) -> Unit,
-    onCancelJob: (String) -> Unit,
-    onRetry: (String) -> Unit
+    onCancelJob: (String) -> Unit
 ) {
     when (message) {
         is ChatMessage.User -> UserMessage(message)
@@ -358,12 +358,10 @@ private fun MessageItem(
         is ChatMessage.AssistantOptions -> AssistantOptionsCard(
             message = message,
             job = job,
-            onSelectOption = onSelectOption,
             onDownload = onDownload,
             onOpenFile = onOpenFile,
             onOpenDownloads = onOpenDownloads,
-            onCancelJob = onCancelJob,
-            onRetry = onRetry
+            onCancelJob = onCancelJob
         )
     }
 }
@@ -687,36 +685,21 @@ private fun AssistantNoticeCard(
 private fun AssistantOptionsCard(
     message: ChatMessage.AssistantOptions,
     job: DownloadJobState?,
-    onSelectOption: (String, String) -> Unit,
-    onDownload: (String) -> Unit,
+    onDownload: (String, String?) -> Unit,
     onOpenFile: (String) -> Unit,
     onOpenDownloads: () -> Unit,
-    onCancelJob: (String) -> Unit,
-    onRetry: (String) -> Unit
+    onCancelJob: (String) -> Unit
 ) {
+    val audioOption = message.options.firstOrNull { it.isAudioOnly }
+    val selected = message.options.firstOrNull { it.id == message.selectedOptionId }
+    // Offer "MP3" as the alternative unless MP3 is what's being downloaded already.
+    val mp3Alternative = audioOption?.takeIf { selected?.isAudioOnly != true }
+
     AssistantRow {
         PreviewCard(message)
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "CHOOSE QUALITY",
-            color = ChatColors.TextMuted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.4.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        message.options.forEach { option ->
-            OptionRow(
-                option = option,
-                selected = option.id == message.selectedOptionId,
-                enabled = message.downloadState == ChatDownloadState.IDLE,
-                onClick = { onSelectOption(message.id, option.id) }
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-        }
 
         if (!message.note.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.Top) {
                 Icon(
@@ -741,13 +724,19 @@ private fun AssistantOptionsCard(
         if (message.downloadState == ChatDownloadState.STARTED && message.jobId != null) {
             JobStatusCard(
                 job = job,
+                isAudio = selected?.isAudioOnly == true,
                 onOpenFile = onOpenFile,
                 onOpenDownloads = onOpenDownloads,
                 onCancel = { onCancelJob(message.jobId) },
-                onRetry = { onRetry(message.id) }
+                onRetry = { onDownload(message.id, null) },
+                onMp3 = mp3Alternative?.let { option -> { onDownload(message.id, option.id) } }
             )
         } else {
-            DownloadButton(message = message, onDownload = onDownload)
+            DownloadButton(message = message, onDownload = { onDownload(message.id, null) })
+            if (mp3Alternative != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SmallActionButton("Download MP3 instead", primary = false) { onDownload(message.id, mp3Alternative.id) }
+            }
         }
     }
 }
@@ -755,10 +744,12 @@ private fun AssistantOptionsCard(
 @Composable
 private fun JobStatusCard(
     job: DownloadJobState?,
+    isAudio: Boolean,
     onOpenFile: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     onCancel: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onMp3: (() -> Unit)?
 ) {
     val status = job?.status ?: JobStatus.QUEUED
     val accent = when (status) {
@@ -788,8 +779,8 @@ private fun JobStatusCard(
             Text(
                 text = when (status) {
                     JobStatus.QUEUED -> "Waiting to start…"
-                    JobStatus.RUNNING -> "Downloading"
-                    JobStatus.DONE -> "Saved to Downloads/Lanv AI"
+                    JobStatus.RUNNING -> if (isAudio) "Downloading MP3" else "Downloading best quality"
+                    JobStatus.DONE -> "Saved to Downloads/LANV AI"
                     JobStatus.FAILED -> "Download failed"
                     JobStatus.CANCELLED -> "Download cancelled"
                 },
@@ -845,10 +836,13 @@ private fun JobStatusCard(
                 JobStatus.DONE -> {
                     val path = job?.savedPaths?.firstOrNull()
                     if (path != null) SmallActionButton("Open", primary = true) { onOpenFile(path) }
-                    SmallActionButton("All downloads", primary = false, onClick = onOpenDownloads)
+                    if (onMp3 != null) SmallActionButton("MP3", primary = false, onClick = onMp3)
+                    SmallActionButton("Downloads", primary = false, onClick = onOpenDownloads)
                 }
-                JobStatus.FAILED, JobStatus.CANCELLED ->
+                JobStatus.FAILED, JobStatus.CANCELLED -> {
                     SmallActionButton("Try again", primary = true, onClick = onRetry)
+                    if (onMp3 != null) SmallActionButton("Try MP3", primary = false, onClick = onMp3)
+                }
             }
         }
     }
@@ -961,94 +955,16 @@ private fun PreviewCard(message: ChatMessage.AssistantOptions) {
 }
 
 @Composable
-private fun OptionRow(
-    option: ChatOption,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) ChatColors.Primary.copy(alpha = 0.85f) else ChatColors.Border,
-        label = "option-border"
-    )
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) ChatColors.Primary.copy(alpha = 0.08f) else ChatColors.Surface,
-        label = "option-background"
-    )
-    val shape = RoundedCornerShape(13.dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(backgroundColor)
-            .border(width = 1.dp, color = borderColor, shape = shape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(
-                    if (selected) ChatColors.Primary.copy(alpha = 0.16f)
-                    else Color.White.copy(alpha = 0.04f)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = optionIcon(option),
-                contentDescription = null,
-                tint = if (selected) ChatColors.Primary else ChatColors.TextMuted,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = option.label,
-                color = ChatColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-            Text(
-                text = option.description,
-                color = ChatColors.TextMuted,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        if (selected) {
-            Icon(
-                imageVector = Icons.Default.CheckCircle,
-                contentDescription = "Selected",
-                tint = ChatColors.Primary,
-                modifier = Modifier.size(18.dp)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .border(1.dp, ChatColors.Border, CircleShape)
-            )
-        }
-    }
-}
-
-@Composable
 private fun DownloadButton(
     message: ChatMessage.AssistantOptions,
-    onDownload: (String) -> Unit
+    onDownload: () -> Unit
 ) {
     val starting = message.downloadState == ChatDownloadState.STARTING
     val selected = message.options.firstOrNull { it.id == message.selectedOptionId }
     val label = when {
         selected?.isPhoto == true -> "Download Photo"
         selected?.isAudioOnly == true -> "Download MP3"
-        else -> "Download ${selected?.label?.substringBefore(' ') ?: "Now"}"
+        else -> "Download"
     }
     val shape = RoundedCornerShape(14.dp)
 
@@ -1058,7 +974,7 @@ private fun DownloadButton(
             .height(48.dp)
             .clip(shape)
             .background(ChatColors.PrimaryGradient)
-            .clickable(enabled = !starting) { onDownload(message.id) },
+            .clickable(enabled = !starting, onClick = onDownload),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1295,7 +1211,7 @@ private fun Composer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Lanv AI fetches only content you have the right to save.",
+                text = "LANV AI fetches only content you have the right to save.",
                 color = ChatColors.TextMuted.copy(alpha = 0.9f),
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center

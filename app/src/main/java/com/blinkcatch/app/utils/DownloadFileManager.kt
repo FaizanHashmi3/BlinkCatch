@@ -27,7 +27,7 @@ data class DownloadedMediaItem(
 
 object DownloadFileManager {
 
-    const val FOLDER_NAME = "Lanv AI"
+    const val FOLDER_NAME = "LANV AI"
 
     private val AUDIO = setOf("mp3", "m4a", "wav", "aac", "opus", "ogg", "flac")
     private val IMAGE = setOf("jpg", "jpeg", "png", "webp", "gif")

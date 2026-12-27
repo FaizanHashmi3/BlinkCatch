@@ -1,4 +1,4 @@
-// End-to-end browser tests for the Lanv AI website.
+// End-to-end browser tests for the LANV AI website.
 // Usage: npm install && node e2e.js [siteRoot]    (or BASE_URL=https://your-site node e2e.js to test a live deploy)   (set CHROME_PATH if Chrome isn't in the default location)
 const http = require('http');
 const fs = require('fs');
@@ -80,23 +80,25 @@ const actions = (page) => page.evaluate(() => {
     check('page weight (own assets) < 300 KB', weight < 300 * 1024, `${Math.round(weight / 1024)} KB`);
     await page.screenshot({ path: path.join(OUT, 'android-hero.png') });
     check('send disabled when empty', await page.$eval('#sendBtn', (b) => b.disabled));
-    check('Get App button points to latest APK', (await page.$eval('.get-app-btn', (a) => a.href)).endsWith('/releases/latest/download/LanvAI.apk'));
+    check('Get App button points to latest APK', (await page.$eval('.get-app-btn', (a) => a.href)).endsWith('/releases/latest/download/LANVAI.apk'));
+    const appBtn = await page.$eval('.get-app-btn', (a) => ({ text: a.innerText.trim(), visible: getComputedStyle(a.querySelector('span')).display !== 'none' }));
+    check('top button clearly says "Download App"', appBtn.text === 'Download App' && appBtn.visible, appBtn.text);
+    check('brand uses caps "LANV AI"', (await page.$eval('.brand-name', (e) => e.textContent.trim())) === 'LANV AI');
+    check('no blue tap highlight on controls', await page.$eval('#brandBtn', (b) => {
+      const c = getComputedStyle(b).webkitTapHighlightColor;
+      return c === 'rgba(0, 0, 0, 0)' || c === 'transparent';
+    }));
 
     await send(page, 'Check this out! https://www.instagram.com/reel/C9xyz123/?igsh=abc');
     const text = await lastRow(page);
     check('share-message text is parsed to the link', text.includes('Instagram link ready'), text.slice(0, 80));
+    check('one tap: no quality picker shown', await page.evaluate(() => !document.querySelector('.option, .quality-label')));
     let acts = await actions(page);
     check('Android primary action opens the app via intent', acts[0] && acts[0].href.startsWith('intent://download?url=') && acts[0].href.includes('package=com.blinkcatch.app') && acts[0].href.includes('S.browser_fallback_url='), acts[0] && acts[0].href.slice(0, 90));
-    check('Android intent carries default quality 1080p', acts[0].href.includes('quality=1080p'));
+    check('Android intent asks for no quality (app uses best)', !acts[0].href.includes('quality='));
+    check('single primary button reads "Download"', acts[0].text === 'Download', acts[0].text);
     check('Android secondary action = browser download (cobalt, new tab)', acts[1] && acts[1].href.startsWith('https://cobalt.tools/#') && acts[1].target === '_blank');
     check('no fake "download started" text anywhere', !(await page.content()).includes('check your notifications'));
-
-    await page.evaluate(() => { const o = document.querySelectorAll('.option'); o[o.length - 3].click(); });
-    acts = await actions(page);
-    check('changing quality updates intent link (720p)', acts[0].href.includes('quality=720p'), acts[0].text);
-    await page.evaluate(() => { const o = document.querySelectorAll('.option'); o[o.length - 1].click(); });
-    acts = await actions(page);
-    check('MP3 selection -> "Download MP3 in app"', acts[0].text.includes('Download MP3') && acts[0].href.includes('quality=audio'));
     await page.screenshot({ path: path.join(OUT, 'android-options.png') });
 
     await send(page, 'https://www.threads.net/@user/post/abc');
@@ -104,8 +106,8 @@ const actions = (page) => page.evaluate(() => {
     check('Threads on Android: app only (no web fallback)', acts.length === 1 && acts[0].href.startsWith('intent://'));
 
     await send(page, 'https://pin.it/1AbCdEf');
-    const pinOptions = await page.evaluate(() => { const lists = document.querySelectorAll('.option-list'); return lists[lists.length - 1].querySelectorAll('.option').length; });
-    check('Pinterest offers video + photo options', pinOptions === 5, String(pinOptions));
+    acts = await actions(page);
+    check('Pinterest: one Download button too', acts[0] && acts[0].text === 'Download');
 
     check('no console/page errors (android)', errors.length === 0, errors.join(' | '));
     await page.close();
@@ -149,15 +151,13 @@ const actions = (page) => page.evaluate(() => {
 
     await send(page, 'https://www.linkedin.com/posts/someone_video-activity-123');
     let acts = await actions(page);
-    check('LinkedIn on desktop: honest "Get the Android app" + Copy link', acts[0].text.includes('Get the Android app') && acts[1].action === 'copy');
+    check('LinkedIn on desktop: honest "Download the Android app" + Copy link', acts[0].text.includes('Download the Android app') && acts[1].action === 'copy');
 
     await send(page, 'https://x.com/user/status/12345');
-    await page.evaluate(() => { const o = document.querySelectorAll('.option'); o[o.length - 1].click(); });
     acts = await actions(page);
-    check('desktop MP3 opens downloader home (user picks audio)', acts[0].href === 'https://cobalt.tools/');
+    check('desktop: one "Download" button + app link', acts[0].text === 'Download' && acts[1].text === 'Download the Android app', acts.map((a) => a.text).join(' | '));
 
     // Opening a link: new tab must open at cobalt with the link
-    await page.evaluate(() => { const o = document.querySelectorAll('.option'); o[o.length - 4].click(); });
     const newTarget = new Promise((resolve) => browser.once('targetcreated', resolve));
     await page.evaluate(() => { const s = document.querySelectorAll('[data-actions]'); s[s.length - 1].querySelector('a').click(); });
     const target = await Promise.race([newTarget, sleep(5000).then(() => null)]);

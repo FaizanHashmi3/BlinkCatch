@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">Lanv AI</string>
+    <string name="app_name">LANV AI</string>
     <string name="channel_download_name">Finished downloads</string>
     <string name="channel_download_desc">Tells you when a download is saved or fails</string>
     <string name="channel_progress_name">Download progress</string>
     <string name="channel_progress_desc">Shows progress while a download is running</string>
-    <string name="action_share_title">Download with Lanv AI</string>
+    <string name="action_share_title">Download with LANV AI</string>
     <string name="cancel">Cancel</string>
 </resources>

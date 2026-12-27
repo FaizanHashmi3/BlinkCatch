@@ -42,6 +42,7 @@ import com.blinkcatch.app.R
 @Composable
 fun ChatDrawer(
     isUpdatingEngine: Boolean,
+    isCheckingUpdate: Boolean,
     onNewChat: () -> Unit,
     onDownloads: () -> Unit,
     onHowItWorks: () -> Unit,
@@ -85,7 +86,7 @@ fun ChatDrawer(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Lanv AI",
+                        text = "LANV AI",
                         color = ChatColors.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -148,13 +149,23 @@ fun ChatDrawer(
 
             DrawerItem(
                 icon = Icons.Default.Download,
-                label = "Check for app updates",
-                onClick = onCheckForUpdates
+                label = if (isCheckingUpdate) "Checking for updates…" else "Check for app updates",
+                onClick = onCheckForUpdates,
+                enabled = !isCheckingUpdate,
+                trailing = {
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = ChatColors.Primary,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Lanv AI v$versionName",
+                text = "LANV AI v$versionName",
                 color = ChatColors.TextMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold

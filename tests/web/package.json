@@ -1,7 +1,7 @@
 {
   "name": "lanv-web-tests",
   "private": true,
-  "description": "End-to-end browser tests for the Lanv AI website",
+  "description": "End-to-end browser tests for the LANV AI website",
   "scripts": {
     "test": "node e2e.js ../../docs"
   },

@@ -23,7 +23,7 @@ private val LanvColorScheme = darkColorScheme(
     error = ErrorRed
 )
 
-/** Lanv AI is a dark, brand-blue app on every device (no Material You recolouring). */
+/** LANV AI is a dark, brand-blue app on every device (no Material You recolouring). */
 @Composable
 fun LanvAITheme(content: @Composable () -> Unit) {
     MaterialTheme(

@@ -43,7 +43,7 @@ object DownloadErrors {
             lower.contains("no space left") || lower.contains("enospc") ->
                 "Your phone is out of storage. Free up some space and try again."
             lower.contains("permission denied") || lower.contains("eacces") ->
-                "Lanv AI couldn't save to your Downloads folder. Allow storage access and try again."
+                "LANV AI couldn't save to your Downloads folder. Allow storage access and try again."
             else ->
                 "Couldn't download this link$where. It may be private or removed — try again or use another link."
         }

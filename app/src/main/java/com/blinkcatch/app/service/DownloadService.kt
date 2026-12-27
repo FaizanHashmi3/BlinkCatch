@@ -18,6 +18,9 @@ import com.blinkcatch.app.MainActivity
 import com.blinkcatch.app.R
 import com.blinkcatch.app.utils.DownloadErrors
 import com.blinkcatch.app.utils.DownloadFileManager
+import com.blinkcatch.app.utils.DownloadHistory
+import com.blinkcatch.app.utils.HistoryEntry
+import com.blinkcatch.app.utils.HistoryStatus
 import com.blinkcatch.app.utils.HttpFetchUtils
 import com.blinkcatch.app.utils.LinkedInExtractor
 import com.blinkcatch.app.utils.PinterestExtractor
@@ -40,7 +43,7 @@ import java.util.UUID
 /**
  * Foreground service that downloads one job at a time (queued in order). Every job works inside
  * its own hidden temp folder, so the finished file is identified exactly and moved into
- * Downloads/Lanv AI only once it's complete.
+ * Downloads/LANV AI only once it's complete.
  */
 class DownloadService : Service() {
 
@@ -70,11 +73,23 @@ class DownloadService : Service() {
             formatSpec: String,
             title: String? = null,
             isAudio: Boolean = false,
-            directUrl: String? = null
+            directUrl: String? = null,
+            sourceUrl: String = url
         ): String {
             val jobId = UUID.randomUUID().toString()
             val safeTitle = title?.takeIf { it.isNotBlank() } ?: "Media"
             DownloadTracker.queued(jobId, safeTitle)
+            DownloadHistory.add(
+                HistoryEntry(
+                    id = jobId,
+                    sourceUrl = sourceUrl,
+                    title = safeTitle,
+                    platform = UrlExtractor.getPlatformName(sourceUrl),
+                    formatSpec = formatSpec,
+                    isAudio = isAudio,
+                    status = HistoryStatus.ACTIVE
+                )
+            )
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_DOWNLOAD
                 putExtra(EXTRA_JOB_ID, jobId)
@@ -87,7 +102,9 @@ class DownloadService : Service() {
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
-                DownloadTracker.failed(jobId, safeTitle, "Couldn't start the download. Open Lanv AI and try again.")
+                val message = "Couldn't start the download. Open LANV AI and try again."
+                DownloadTracker.failed(jobId, safeTitle, message)
+                DownloadHistory.update(jobId) { it.copy(status = HistoryStatus.FAILED, error = message) }
                 throw e
             }
             return jobId
@@ -176,7 +193,11 @@ class DownloadService : Service() {
         serviceScope.launch {
             try {
                 queue.withLock {
-                    if (!DownloadTracker.isCancelled(job.id)) runJob(job)
+                    if (DownloadTracker.isCancelled(job.id)) {
+                        DownloadHistory.update(job.id) { it.copy(status = HistoryStatus.CANCELLED) }
+                    } else {
+                        runJob(job)
+                    }
                 }
             } finally {
                 withContext(Dispatchers.Main) { finishJob() }
@@ -233,7 +254,7 @@ class DownloadService : Service() {
             File(tempRoot, ".nomedia").takeIf { !it.exists() }?.let { runCatching { it.createNewFile() } }
 
             if (!BlinkCatchApp.ensureInitialized(applicationContext)) {
-                throw IllegalStateException("The download engine failed to start. Restart Lanv AI and try again.")
+                throw IllegalStateException("The download engine failed to start. Restart LANV AI and try again.")
             }
 
             var files = attempt(job)
@@ -254,25 +275,38 @@ class DownloadService : Service() {
             if (saved.isEmpty()) throw IllegalStateException("permission denied: could not save the file")
 
             scanFiles(saved)
+            // Generic placeholders ("YouTube Media") give way to the real file name.
+            if (isGenericTitle(job.title)) {
+                job.title = saved.first().nameWithoutExtension.replace('_', ' ').take(120)
+            }
             DownloadTracker.done(job.id, job.title, saved.map { it.absolutePath })
+            DownloadHistory.update(job.id) {
+                it.copy(status = HistoryStatus.DONE, title = job.title, filePaths = saved.map { f -> f.absolutePath }, error = null)
+            }
             notifyComplete(job, saved)
         } catch (e: CancelledException) {
-            DownloadTracker.cancelled(job.id, job.title)
+            markCancelled(job)
         } catch (e: YoutubeDL.CanceledException) {
-            DownloadTracker.cancelled(job.id, job.title)
+            markCancelled(job)
         } catch (e: Exception) {
             if (DownloadTracker.isCancelled(job.id)) {
-                DownloadTracker.cancelled(job.id, job.title)
+                markCancelled(job)
             } else {
                 Log.e(TAG, "Job ${job.id} failed: ${e.message}", e)
                 val message = DownloadErrors.friendly(e.message ?: job.lastError, UrlExtractor.getPlatformName(job.url))
                 DownloadTracker.failed(job.id, job.title, message)
+                DownloadHistory.update(job.id) { it.copy(status = HistoryStatus.FAILED, title = job.title, error = message) }
                 notifyFailed(job, message)
             }
         } finally {
             currentJob = null
             job.workDir.deleteRecursively()
         }
+    }
+
+    private fun markCancelled(job: Job) {
+        DownloadTracker.cancelled(job.id, job.title)
+        DownloadHistory.update(job.id) { it.copy(status = HistoryStatus.CANCELLED, title = job.title) }
     }
 
     /** Runs the platform-specific strategies; returns finished files in the job's work folder. */
@@ -406,7 +440,7 @@ class DownloadService : Service() {
 
         // A direct CDN stream's "title" is just a hash, so name those files after the post instead.
         val nameTemplate = if (directStream) {
-            UrlExtractor.sanitizeFileName(job.title, "LanvAI_Video").replace("%", "%%")
+            UrlExtractor.sanitizeFileName(job.title, "LANVAI_Video").replace("%", "%%")
         } else {
             "%(title).70B"
         }
@@ -465,7 +499,7 @@ class DownloadService : Service() {
     }
 
     private fun httpVideo(job: Job, streamUrl: String, referer: String?): List<File> {
-        val dest = File(job.workDir, UrlExtractor.sanitizeFileName(job.title, "LanvAI_Video") + ".mp4")
+        val dest = File(job.workDir, UrlExtractor.sanitizeFileName(job.title, "LANVAI_Video") + ".mp4")
         val ok = HttpFetchUtils.downloadBinaryFile(
             fileUrl = streamUrl,
             destinationFile = dest,
@@ -482,7 +516,7 @@ class DownloadService : Service() {
     private fun downloadPhotos(job: Job, urls: List<String>, referer: String?): List<File> {
         val photos = urls.distinct().filter { isImageUrl(it) }
         if (photos.isEmpty()) return emptyList()
-        val base = UrlExtractor.sanitizeFileName(job.title, "LanvAI_Photo")
+        val base = UrlExtractor.sanitizeFileName(job.title, "LANVAI_Photo")
         val saved = mutableListOf<File>()
 
         photos.forEachIndexed { index, photoUrl ->
@@ -524,9 +558,9 @@ class DownloadService : Service() {
     private fun moveToDownloads(source: File, folder: File, job: Job): File? {
         val extension = source.extension.lowercase().ifBlank { if (job.isAudio) "mp3" else "mp4" }
         val fallback = when {
-            job.isAudio -> "LanvAI_Audio"
-            isImageExtension(extension) -> "LanvAI_Photo"
-            else -> "LanvAI_Video"
+            job.isAudio -> "LANVAI_Audio"
+            isImageExtension(extension) -> "LANVAI_Photo"
+            else -> "LANVAI_Video"
         }
         // yt-dlp names files after the real media title, which beats our generic placeholders.
         val base = UrlExtractor.sanitizeFileName(source.nameWithoutExtension, fallback)
@@ -565,6 +599,7 @@ class DownloadService : Service() {
 
     private fun isGenericTitle(title: String): Boolean =
         title.isBlank() || title == "Media" || title.endsWith(" Media") || title.startsWith("Media (") ||
+            title.endsWith(" video", ignoreCase = true) ||
             title == "Image" || title.startsWith("Pinterest Photo") || title == "Pinterest Pin"
 
     private fun isAdaptive(url: String): Boolean =
@@ -635,10 +670,10 @@ class DownloadService : Service() {
     private fun notifyComplete(job: Job, files: List<File>) {
         val first = files.first()
         val text = when {
-            files.size > 1 -> "${files.size} photos saved to Downloads/Lanv AI"
-            job.isAudio -> "MP3 saved to Downloads/Lanv AI"
-            isImageExtension(first.extension.lowercase()) -> "Photo saved to Downloads/Lanv AI"
-            else -> "Video saved to Downloads/Lanv AI"
+            files.size > 1 -> "${files.size} photos saved to Downloads/LANV AI"
+            job.isAudio -> "MP3 saved to Downloads/LANV AI"
+            isImageExtension(first.extension.lowercase()) -> "Photo saved to Downloads/LANV AI"
+            else -> "Video saved to Downloads/LANV AI"
         }
         val openIntent = DownloadFileManager.viewIntent(this, first)?.let {
             PendingIntent.getActivity(this, job.id.hashCode(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

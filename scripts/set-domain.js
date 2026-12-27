@@ -44,7 +44,7 @@ write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n
 // The 404 page can be served at any depth, so its links must be absolute.
 write('404.html', read('404.html')
   .replace(/(href|src)="(?:https?:\/\/[^"]*?)?\/(favicon-32\.png|logo-96\.png)"/g, `$1="${origin}/$2"`)
-  .replace(/<a href="[^"]*">Go to Lanv AI<\/a>/, `<a href="${origin}/">Go to Lanv AI</a>`));
+  .replace(/<a href="[^"]*">Go to LANV AI<\/a>/, `<a href="${origin}/">Go to LANV AI</a>`));
 
 execFileSync(process.execPath, [path.join(__dirname, 'sync-website.js')], { stdio: 'inherit' });
 console.log(`Domain set to ${origin}`);

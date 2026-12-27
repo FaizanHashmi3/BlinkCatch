@@ -11,8 +11,9 @@ android {
         applicationId = "com.blinkcatch.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        // `-PtestVersionName=1.0.0` lets the in-app updater be tested against the real latest release.
+        versionName = (project.findProperty("testVersionName") as String?) ?: "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

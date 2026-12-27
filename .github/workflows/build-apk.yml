@@ -1,4 +1,4 @@
-name: Build Lanv AI
+name: Build LANV AI
 
 on:
   push:
@@ -82,19 +82,19 @@ jobs:
           LANV_KEY_PASSWORD: ${{ secrets.LANV_KEY_PASSWORD }}
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk LanvAI.apk
+          cp app/build/outputs/apk/release/app-release.apk LANVAI.apk
 
       - name: Build debug APK (no signing key configured)
         if: steps.keystore.outputs.signed != 'true'
         run: |
           gradle assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk LanvAI.apk
+          cp app/build/outputs/apk/debug/app-debug.apk LANVAI.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LanvAI-${{ steps.version.outputs.name }}
-          path: LanvAI.apk
+          name: LANVAI-${{ steps.version.outputs.name }}
+          path: LANVAI.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -102,17 +102,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.name }}
-          name: "Lanv AI v${{ steps.version.outputs.name }}"
+          name: "LANV AI v${{ steps.version.outputs.name }}"
           make_latest: true
           body: |
-            ### Lanv AI v${{ steps.version.outputs.name }} — media downloader for Android
-            Download **LanvAI.apk** below and open it to install.
+            ### LANV AI v${{ steps.version.outputs.name }} — media downloader for Android
+            Download **LANVAI.apk** below and open it to install.
 
-            - Paste a link in the chat, or tap **Share → Lanv AI** in any app
+            - Paste a link in the chat, or tap **Share → LANV AI** in any app
             - YouTube, Instagram, TikTok, X, Facebook, Reddit, Pinterest (video & photo), Threads, LinkedIn and more
             - HD video (1080p / 720p / 480p), MP3 audio and original photos
-            - Files are saved to **Downloads/Lanv AI** and show up in your gallery
-          files: LanvAI.apk
+            - Files are saved to **Downloads/LANV AI** and show up in your gallery
+          files: LANVAI.apk
           draft: false
           prerelease: false
         env:

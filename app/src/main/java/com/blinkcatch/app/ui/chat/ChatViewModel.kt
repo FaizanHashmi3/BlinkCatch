@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.blinkcatch.app.model.FormatPresets
 import com.blinkcatch.app.service.DownloadService
+import com.blinkcatch.app.service.DownloadTracker
 import com.blinkcatch.app.utils.ChatLinkInspector
 import com.blinkcatch.app.utils.HttpFetchUtils
 import com.blinkcatch.app.utils.LinkCheck
@@ -77,6 +78,7 @@ sealed class ChatMessage {
         val resolvedUrl: String,
         val directUrl: String?,
         val downloadTitle: String,
+        val sourceUrl: String,
         val jobId: String? = null
     ) : ChatMessage()
 }
@@ -114,21 +116,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         send()
     }
 
-    /** Lets the user try again after a failed or cancelled download. */
-    fun resetDownload(messageId: String) {
-        _state.update { current ->
-            current.copy(
-                messages = current.messages.map { message ->
-                    if (message is ChatMessage.AssistantOptions && message.id == messageId) {
-                        message.copy(downloadState = ChatDownloadState.IDLE, jobId = null)
-                    } else {
-                        message
-                    }
-                }
-            )
-        }
-    }
-
     fun send() {
         val snapshot = _state.value
         if (snapshot.isBusy) return
@@ -162,13 +149,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectOption(messageId: String, optionId: String) {
+    fun selectOption(messageId: String, optionId: String, force: Boolean = false) {
         _state.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
                     if (message is ChatMessage.AssistantOptions &&
                         message.id == messageId &&
-                        message.downloadState == ChatDownloadState.IDLE
+                        (force || message.downloadState == ChatDownloadState.IDLE)
                     ) {
                         message.copy(selectedOptionId = optionId)
                     } else {
@@ -179,16 +166,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startDownload(messageId: String) {
+    /** Message id whose download should start right away (one-tap flow); the UI consumes it. */
+    private val _autoDownload = MutableStateFlow<String?>(null)
+    val autoDownload: StateFlow<String?> = _autoDownload.asStateFlow()
+
+    fun consumeAutoDownload() {
+        _autoDownload.value = null
+    }
+
+    /**
+     * Starts (or restarts) the download for a message. [optionId] switches format, e.g. to MP3,
+     * after a previous download of the same link finished.
+     */
+    fun startDownload(messageId: String, optionId: String? = null) {
         val message = _state.value.messages
             .filterIsInstance<ChatMessage.AssistantOptions>()
             .firstOrNull { it.id == messageId }
             ?: return
-        if (message.downloadState != ChatDownloadState.IDLE) return
+        val busy = message.downloadState == ChatDownloadState.STARTING ||
+            (message.downloadState == ChatDownloadState.STARTED &&
+                message.jobId?.let { DownloadTracker.get(it)?.isActive } == true)
+        if (busy) return
 
-        val option = message.options.firstOrNull { it.id == message.selectedOptionId }
+        val option = message.options.firstOrNull { it.id == (optionId ?: message.selectedOptionId) }
             ?: message.options.firstOrNull()
             ?: return
+        if (optionId != null) selectOption(messageId, optionId, force = true)
 
         setDownloadState(messageId, ChatDownloadState.STARTING)
 
@@ -200,7 +203,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 title = message.downloadTitle,
                 isAudio = option.isAudioOnly,
                 // A pre-resolved photo URL is wrong for a video download (and vice versa).
-                directUrl = message.directUrl?.takeIf { option.isPhoto == message.isPhoto }
+                directUrl = message.directUrl?.takeIf { option.isPhoto == message.isPhoto && !option.isAudioOnly },
+                sourceUrl = message.sourceUrl
             )
             _state.update { current ->
                 current.copy(
@@ -217,7 +221,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             setDownloadState(messageId, ChatDownloadState.IDLE)
             appendError(
                 title = "Couldn't start the download",
-                message = "Android blocked the download from starting. Keep Lanv AI open and try again."
+                message = "Android blocked the download from starting. Keep LANV AI open and try again."
             )
         }
     }
@@ -233,12 +237,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         append(
             ChatMessage.AssistantInfo(
                 id = newId(),
-                title = "How Lanv AI works",
-                body = "1. Paste a public link in the chat.\n" +
-                    "2. I detect the platform and show the available qualities.\n" +
-                    "3. Pick a quality and tap Download.\n" +
-                    "4. The file is saved to Downloads/Lanv AI and appears in your gallery or music app.\n\n" +
-                    "Tip: You can also share a link to Lanv AI from any app."
+                title = "How LANV AI works",
+                body = "1. Paste a public link and tap send.\n" +
+                    "2. The download starts right away in the best quality.\n" +
+                    "3. The file is saved to Downloads/LANV AI and appears in your gallery or music app.\n\n" +
+                    "Want just the audio? Tap \"MP3\" on the download card.\n" +
+                    "Tip: In any app, tap Share → LANV AI to download in one tap."
             )
         )
     }
@@ -295,6 +299,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     messages = current.messages.filterNot { it.id == thinkingId } + result
                 )
             }
+            // One tap: the download starts as soon as the link is understood.
+            if (result is ChatMessage.AssistantOptions) _autoDownload.value = result.id
         }
     }
 
@@ -340,8 +346,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 title = preview?.title
                 subtitle = preview?.siteName
                 thumbnailUrl = preview?.imageUrl
-                note = "I couldn't detect whether this pin is a video or a photo. " +
-                    "Choose Video for video pins or Photo for image pins."
+                note = null
             }
         } else {
             status("Loading a quick preview…")
@@ -359,9 +364,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val displaySubtitle = subtitle?.trim()?.takeIf { it.isNotBlank() }
             ?: UrlExtractor.extractHost(resolvedUrl)
 
+        // One tap = best quality. Unknown pins try the video first and fall back to the photo.
         val options = when {
             isPhoto -> listOf(photoOption(photoCount))
-            pinTypeUnknown -> videoOptions() + photoOption(0)
             else -> videoOptions()
         }
         val preferred = preferredOptionId?.takeIf { id -> options.any { it.id == id } }
@@ -382,7 +387,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             downloadState = ChatDownloadState.IDLE,
             resolvedUrl = resolvedUrl,
             directUrl = directUrl,
-            downloadTitle = downloadTitle(check.platform, displayTitle, isPhoto, photoCount)
+            downloadTitle = downloadTitle(check.platform, displayTitle, isPhoto, photoCount),
+            sourceUrl = check.cleanUrl
         )
     }
 
