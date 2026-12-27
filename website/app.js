@@ -743,6 +743,45 @@
 
   window.addEventListener('resize', resizeInput);
 
+  // Netlify's free plan pins a "Powered by Netlify" badge to the bottom-right corner. When it
+  // overlaps the composer (phones, tablets), lift the composer above it so Send stays tappable.
+  var composerEl = document.getElementById('composer');
+  var badgeSpace = 0;
+
+  function fitAroundBadge() {
+    var frame = document.getElementById('nl-badge-frame');
+    var space = 0;
+    if (frame && composerEl) {
+      var badge = frame.getBoundingClientRect();
+      var box = composerEl.getBoundingClientRect();
+      var overlapsX = badge.width > 0 && badge.left < box.right && badge.right > box.left;
+      var resting = badge.height > 0 && badge.height <= 160; // ignore the badge's expanded popover
+      if (overlapsX && resting) {
+        space = Math.ceil(window.innerHeight - badge.top);
+      } else if (overlapsX) {
+        space = badgeSpace;
+      }
+    }
+    if (space !== badgeSpace) {
+      badgeSpace = space;
+      document.documentElement.style.setProperty('--badge-space', space + 'px');
+    }
+  }
+
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      var frame = document.getElementById('nl-badge-frame');
+      if (frame && !frame.__lanvObserved) {
+        frame.__lanvObserved = true;
+        if (window.ResizeObserver) new ResizeObserver(fitAroundBadge).observe(frame);
+        frame.addEventListener('load', fitAroundBadge);
+      }
+      fitAroundBadge();
+    }).observe(document.body, { childList: true });
+  }
+  window.addEventListener('resize', fitAroundBadge);
+  fitAroundBadge();
+
   // Allow sharing a ready-made link: https://site/?url=https://youtu.be/...
   var params = new URLSearchParams(window.location.search);
   var preset = params.get('url') || params.get('u');

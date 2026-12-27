@@ -1,5 +1,5 @@
 // End-to-end browser tests for the Lanv AI website.
-// Usage: npm install && node e2e.js [siteRoot]   (set CHROME_PATH if Chrome isn't in the default location)
+// Usage: npm install && node e2e.js [siteRoot]    (or BASE_URL=https://your-site node e2e.js to test a live deploy)   (set CHROME_PATH if Chrome isn't in the default location)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +46,7 @@ async function openPage(browser, device, query = '') {
   if (DEVICES[device].ua) await page.setUserAgent(DEVICES[device].ua);
   await page.setViewport(DEVICES[device].viewport);
   const port = server.address().port;
-  await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'networkidle0', timeout: 30000 });
+  await page.goto((process.env.BASE_URL ? process.env.BASE_URL.replace(/\/$/, '') : `http://localhost:${port}`) + '/' + query, { waitUntil: 'networkidle0', timeout: 30000 });
   return { page, errors };
 }
 
@@ -210,6 +210,37 @@ const actions = (page) => page.evaluate(() => {
     check('?url= prefill auto-runs', (await lastRow(page)).includes('TikTok link ready'));
     check('?url= removed from address bar', !page.url().includes('?url='));
     check('no errors (?url=)', errors.length === 0, errors.join(' | '));
+    await page.close();
+  }
+
+  // ---------- Nothing covers the controls (Netlify's free-plan badge sits bottom-right) ----------
+  for (const device of ['android', 'small', 'desktop']) {
+    const { page } = await openPage(browser, device);
+    if (!process.env.BASE_URL) {
+      // Simulate the badge Netlify injects on live deploys.
+      await page.evaluate(() => {
+        const f = document.createElement('iframe');
+        f.id = 'nl-badge-frame';
+        f.style.cssText = 'position:fixed;right:0;bottom:0;width:216px;height:92px;border:0;z-index:2147483647';
+        document.body.appendChild(f);
+      });
+    }
+    await page.waitForFunction(() => {
+      const f = document.getElementById('nl-badge-frame');
+      return !f || f.getBoundingClientRect().height > 0;
+    }, { timeout: 8000 }).catch(() => {});
+    await sleep(500);
+    await page.type('#promptInput', 'https://youtu.be/jNQXAC9IVRw');
+    const hit = await page.evaluate(() => {
+      const r = document.getElementById('sendBtn').getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { ok: !!el && !!el.closest('#sendBtn'), at: el ? el.tagName + '#' + el.id : 'none' };
+    });
+    check(`${device}: Send button is not covered by anything`, hit.ok, hit.at);
+    const sendBox = await page.$eval('#sendBtn', (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.mouse.click(sendBox.x, sendBox.y);
+    await sleep(900);
+    check(`${device}: tapping Send (by position) sends the link`, (await lastRow(page)).includes('YouTube link ready'));
     await page.close();
   }
 
