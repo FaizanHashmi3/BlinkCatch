@@ -261,10 +261,10 @@ const actions = (page) => page.evaluate(() => {
   {
     const { page, errors } = await openPage(browser, 'desktop', 'does-not-exist');
     check('404 page renders', (await page.content()).includes('Page not found'));
-    const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+    const manifest = await page.evaluate(async () => (await fetch('manifest.webmanifest')).json());
     check('manifest icons exist', manifest.icons.length === 3);
     for (const icon of manifest.icons) {
-      const status = await page.evaluate(async (src) => (await fetch('/' + src)).status, icon.src);
+      const status = await page.evaluate(async (src) => (await fetch(src)).status, icon.src);
       check(`asset ${icon.src}`, status === 200);
     }
     await page.close();

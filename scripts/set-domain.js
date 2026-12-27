@@ -10,7 +10,8 @@ let origin;
 try {
   const parsed = new URL(input);
   if (parsed.protocol !== 'https:') throw new Error('Use an https:// URL');
-  origin = parsed.origin;
+  // Keep a sub-path (e.g. https://user.github.io/Repo) but drop any trailing slash.
+  origin = (parsed.origin + parsed.pathname).replace(/\/+$/, '');
 } catch (err) {
   console.error('Usage: node scripts/set-domain.js https://your-domain.com\n' + (input ? err.message : ''));
   process.exit(1);
@@ -39,6 +40,11 @@ write('index.html', updated);
 
 write('sitemap.xml', read('sitemap.xml').replace(/<loc>[^<]*<\/loc>/, `<loc>${origin}/</loc>`));
 write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
+
+// The 404 page can be served at any depth, so its links must be absolute.
+write('404.html', read('404.html')
+  .replace(/(href|src)="(?:https?:\/\/[^"]*?)?\/(favicon-32\.png|logo-96\.png)"/g, `$1="${origin}/$2"`)
+  .replace(/<a href="[^"]*">Go to Lanv AI<\/a>/, `<a href="${origin}/">Go to Lanv AI</a>`));
 
 execFileSync(process.execPath, [path.join(__dirname, 'sync-website.js')], { stdio: 'inherit' });
 console.log(`Domain set to ${origin}`);
